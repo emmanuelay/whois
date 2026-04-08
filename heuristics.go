@@ -66,6 +66,13 @@ func LooksLikeHandleID(value string) bool {
 // that should be overwritten by a real name. Distinct from LooksLikeHandleID
 // because it's stricter — uppercase only — to avoid clobbering legitimate
 // short single-word names.
+//
+// Recognised shapes: uppercase token containing at least one of digit, dash,
+// or colon. The colon form covers .cz handles like "SB:IDOSPOWER" where the
+// section identifier is colon-separated. Plain uppercase words ("IGNUM")
+// are NOT treated as stale on their own — that would over-trigger on real
+// short organisation names — but the populator's prefer-longer-name rule
+// elsewhere will still upgrade them when a longer form arrives.
 func LooksLikeStaleHandleName(name string) bool {
 	if name == "" || strings.Contains(name, " ") {
 		return false
@@ -73,7 +80,7 @@ func LooksLikeStaleHandleName(name string) bool {
 	if strings.ToUpper(name) != name {
 		return false
 	}
-	return strings.ContainsAny(name, "-0123456789")
+	return strings.ContainsAny(name, "-:0123456789")
 }
 
 // rolePriorityMap is the union table for getRolePriority / rolePriority. It
