@@ -195,6 +195,8 @@ var domainFieldMap = map[string]string{
 	"expires":                                "expirationdate", // .dk format
 	"expiry":                                 "expirationdate",
 	"expire":                                 "expirationdate",
+	"expire date":                            "expirationdate", // .it format
+	"exp date":                               "expirationdate", // .th format (moph.go.th)
 	"record expires on":                      "expirationdate", // .tw format
 	"domain expires":                         "expirationdate", // .edu format
 	"paid-till":                              "expirationdate", // .ru format
@@ -229,6 +231,7 @@ var registrarFieldMap = map[string]string{
 	"registrar phone":                "phone",  // .ch format
 	"registrar email":                "email",  // .ch format
 	"registrar street":               "street", // .ch format
+	"registrar street address":       "street", // .ma format (pleg.ma)
 	"registrar fax":                  "fax",    // .cx format
 	"registrar country":              "country",
 	"registrar city":                 "city",
