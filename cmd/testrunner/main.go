@@ -173,10 +173,6 @@ func runTest(file string, verbose bool) TestResult {
 	}
 	result.Expected = &expected
 
-	// Apply the canonical normalization (drop time fields and IDs the
-	// fixture didn't specify) and then diff strictly. This is the SAME
-	// comparison go test uses, so the two surfaces always agree.
-	whois.CompareForTest(&expected, actual)
 	if diff := cmp.Diff(&expected, actual); diff != "" {
 		result.Passed = false
 		// Render the diff as a single error string per file. The exact

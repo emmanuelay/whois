@@ -134,10 +134,6 @@ func TestExtractorWithTestData(t *testing.T) {
 			ast := lexer.Parse()
 			actual := Extract(ast)
 
-			// Normalize both structures for comparison via the package's
-			// canonical comparator (also used by cmd/testrunner).
-			CompareForTest(&expected, actual)
-
 			// Compare using cmp.Diff
 			if diff := cmp.Diff(&expected, actual); diff != "" {
 				t.Errorf("Extraction mismatch for %s (-want +got):\n%s", entry.Name(), diff)

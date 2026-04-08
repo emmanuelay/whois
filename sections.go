@@ -494,7 +494,13 @@ func (p *Parser) splitSectionsAtInlineHeaders() {
 				// .sk: "Domain registrant: <handle>" carries the contact's ID in
 				// the header value — preserve it as the section handle so
 				// extractContactFromSection sets Contact.ID.
-				if v := strings.TrimSpace(n.Value); v != "" {
+				//
+				// Guard with LooksLikeHandleID so the IANA-style "contact:
+				// administrative" / "contact: technical" role markers (com_com,
+				// int_esa.int, swiss_swiss) don't get captured as handles —
+				// without this they leak into Contact.ID as the literal role
+				// word.
+				if v := strings.TrimSpace(n.Value); v != "" && LooksLikeHandleID(v) {
 					current.Handle = v
 				}
 				continue

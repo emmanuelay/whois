@@ -17,16 +17,20 @@
         "updated_date": "20150427"
     },
     "registrant": {
+        "id": "CLA75",
         "name": "Cosmo Luis Arrivabene",
         "organization": "ASSOC.ESC. SUPERIOR DE PROPAGANDA E MARKETING - SP"
     },
     "administrative": {
+        "id": "CLA75",
         "name": "Cosmo Luis Arrivabene"
     },
     "technical": {
+        "id": "CLA75",
         "name": "Cosmo Luis Arrivabene"
     },
     "billing": {
+        "id": "FATAK6",
         "name": "Fabio Takeuti"
     }
 }
