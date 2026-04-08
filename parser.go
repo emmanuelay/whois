@@ -947,16 +947,13 @@ func (p *Parser) parseRegistrarContinuationLines() {
 				streetParts = append(streetParts, lineText)
 				classified = false
 			}
-		case looksLikeCountryName(lineText):
-			// .pl: "United States" appearing on its own line in the registrar block
+		case looksLikeCountryName(lineText) || looksLikeBilingualCountryName(lineText):
+			// .pl: "United States" appearing on its own line in the registrar block,
+			// or the .pl "<Local>/<English>" form (Francja/France, Polska/Poland,
+			// Cypr/Cyprus). The bilingual form is preserved verbatim — we
+			// detect it so it lands in Country instead of being slurped into
+			// Street, but we don't pick one half over the other.
 			p.addNode("KeyValue", "Registrar Country", lineText)
-		case looksLikeBilingualCountryName(lineText):
-			// .pl: "Francja/France", "Polska/Poland", "Cypr/Cyprus" — the
-			// registry emits the country as "<local>/<english>". Take the
-			// English half (after the slash).
-			parts := strings.SplitN(lineText, "/", 2)
-			english := strings.TrimSpace(parts[1])
-			p.addNode("KeyValue", "Registrar Country", english)
 		case looksLikePostalCity(lineText) && len(streetParts) > 0:
 			// .pl: "59100 Roubaix", "53-613 Wrocław", "8021JB Zwolle". Only
 			// promote when we already have at least one street line — a
