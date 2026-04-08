@@ -32,26 +32,45 @@ func isEmptyContact(c *Contact) bool {
 }
 
 // extractStatusCode extracts the status code from a value that may contain URLs
+// or trailing free-text descriptions. The strips run sequentially (URL first,
+// then description, then trailing punctuation) so a value like
+// "clientDeleteProhibited - status prevent deletion (статус ...)" or
+// "clientTransferProhibited -- https://icann.org/epp#..."
+// is reduced all the way to "clientDeleteProhibited" / "clientTransferProhibited".
 func extractStatusCode(value string) string {
-	// Status may be in format: "clientUpdateProhibited (https://...)"
-	// or "clientTransferProhibited - http://..."
-	if idx := strings.Index(value, " ("); idx > 0 {
-		return strings.TrimSpace(value[:idx])
-	}
-	if idx := strings.Index(value, " - "); idx > 0 {
-		return strings.TrimSpace(value[:idx])
-	}
-	// .kz: "clientTransferProhibited -" — trailing dash separator with no
-	// description after it. Strip the dangling " -".
-	if strings.HasSuffix(value, " -") {
-		value = strings.TrimSpace(value[:len(value)-2])
-	}
+	// Strip a trailing URL first (with any leading separator) — both
+	// "status (https://...)" and "status -- https://..." land here.
 	if idx := strings.Index(value, " https://"); idx > 0 {
-		return strings.TrimSpace(value[:idx])
+		value = value[:idx]
 	}
 	if idx := strings.Index(value, " http://"); idx > 0 {
-		return strings.TrimSpace(value[:idx])
+		value = value[:idx]
 	}
+	// Strip a trailing parenthetical "(https://...)" or any other paren note.
+	if idx := strings.Index(value, " ("); idx > 0 {
+		value = value[:idx]
+	}
+	// Strip a trailing " - <free-text description>" suffix (.kz emits this).
+	if idx := strings.Index(value, " - "); idx > 0 {
+		value = value[:idx]
+	}
+	value = strings.TrimSpace(value)
+	// Strip dangling separator characters left over from the URL/description
+	// removal: " --" (.com double-dash separator), " -" (.kz trailing dash),
+	// trailing commas, semicolons, colons.
+	for {
+		switch {
+		case strings.HasSuffix(value, " --"):
+			value = strings.TrimSpace(value[:len(value)-3])
+		case strings.HasSuffix(value, " -"):
+			value = strings.TrimSpace(value[:len(value)-2])
+		case strings.HasSuffix(value, ",") || strings.HasSuffix(value, ";") || strings.HasSuffix(value, ":"):
+			value = strings.TrimSpace(value[:len(value)-1])
+		default:
+			goto done
+		}
+	}
+done:
 	// .nz: "200 Active" — when the first whitespace-separated token is a numeric
 	// HTTP-style code, take only that token.
 	v := strings.TrimSpace(value)
