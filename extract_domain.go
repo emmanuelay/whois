@@ -48,6 +48,34 @@ func extractDomain(ast *AST) *Domain {
 		}
 	}
 
+	// .it / similar formats put a "Last Update:" line inside every contact
+	// section in addition to the canonical one in the Domain header. Because
+	// the flat ast.Nodes view does not preserve section ownership, the contact
+	// section's value would otherwise overwrite the Domain section's value via
+	// the loop below. Build a set of date nodes that came from the Domain
+	// section so the loop can prefer those over equally-typed nodes coming
+	// from contact sections.
+	domainSectionDateNode := map[string]bool{}
+	for _, section := range ast.Sections {
+		if section.Type != SectionDomain {
+			continue
+		}
+		for _, n := range section.Nodes {
+			if n.FieldCategory != CategoryDomain {
+				continue
+			}
+			if n.FieldName != "createddate" && n.FieldName != "updateddate" && n.FieldName != "expirationdate" {
+				continue
+			}
+			fp := fmt.Sprintf("%d|%s|%s|%s", n.Line, n.FieldName, n.Key, n.Value)
+			domainSectionDateNode[fp] = true
+		}
+	}
+	// dateLockedFromDomain tracks which date fields have already been
+	// populated by a node coming from the Domain section. Once set, later
+	// nodes (typically from contact sections) cannot overwrite them.
+	dateLockedFromDomain := map[string]bool{}
+
 	// Process all nodes with domain category
 	for _, node := range ast.Nodes {
 		if node.FieldCategory != "domain" {
@@ -171,8 +199,13 @@ func extractDomain(ast *AST) *Domain {
 			                lowerKey == "dsl-id" || strings.Contains(lowerKey, "dsl-id")
 
 		case "createddate":
+			fp := fmt.Sprintf("%d|%s|%s|%s", node.Line, node.FieldName, node.Key, node.Value)
+			fromDomainSection := domainSectionDateNode[fp]
 			if domain.CreatedDate == "" {
 				domain.CreatedDate = value
+				if fromDomainSection {
+					dateLockedFromDomain["createddate"] = true
+				}
 			}
 
 		case "updateddate":
@@ -186,15 +219,32 @@ func extractDomain(ast *AST) *Domain {
 			}
 			// Prefer "last-update" over "changed" field. Only set if not
 			// already set, OR if this is a "last-update" key replacing
-			// whatever "changed" wrote earlier.
+			// whatever "changed" wrote earlier. But never let a node from a
+			// contact section overwrite a value already taken from the
+			// Domain section — .it puts a per-contact "Last Update" line
+			// inside every contact block that points at the contact's last
+			// edit, not the domain's.
 			lowerKey := strings.ToLower(node.Key)
+			fp := fmt.Sprintf("%d|%s|%s|%s", node.Line, node.FieldName, node.Key, node.Value)
+			fromDomainSection := domainSectionDateNode[fp]
+			if dateLockedFromDomain["updateddate"] && !fromDomainSection {
+				break
+			}
 			if domain.UpdatedDate == "" || strings.Contains(lowerKey, "last-update") || strings.Contains(lowerKey, "last update") {
 				domain.UpdatedDate = value
+				if fromDomainSection {
+					dateLockedFromDomain["updateddate"] = true
+				}
 			}
 
 		case "expirationdate":
+			fp := fmt.Sprintf("%d|%s|%s|%s", node.Line, node.FieldName, node.Key, node.Value)
+			fromDomainSection := domainSectionDateNode[fp]
 			if domain.ExpirationDate == "" {
 				domain.ExpirationDate = value
+				if fromDomainSection {
+					dateLockedFromDomain["expirationdate"] = true
+				}
 			}
 		}
 	}
@@ -242,8 +292,20 @@ func extractDomain(ast *AST) *Domain {
 	// (the *last* one, since .ee can have multiple). This also gives the correct
 	// answer for .at where nameservers and the chosen "changed" both live in the
 	// Domain section.
+	//
+	// Skip the override when the nameserver-bearing section is a CONTACT section
+	// (Registrant/Admin/Tech/Billing) — .it merges its registrar nameserver lines
+	// into a contact section whose own "Last Update" line refers to that
+	// contact's edit history, not the domain's. Only Domain / Unknown / Registrar
+	// nameserver sections produce a trustworthy updateddate.
 	var nsUpdated string
 	for _, section := range ast.Sections {
+		// Skip contact sections — see comment above for the .it rationale.
+		if section.Type == SectionRegistrant || section.Type == SectionAdministrative ||
+			section.Type == SectionTechnical || section.Type == SectionBilling ||
+			section.Type == SectionContact {
+			continue
+		}
 		hasNs := false
 		for _, node := range section.Nodes {
 			if node.FieldCategory == "domain" && node.FieldName == "nameserver" {

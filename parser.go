@@ -330,24 +330,36 @@ func (p *Parser) parseLine() {
 			p.consumeUntilNewline()
 			return
 		}
-		// .dk-style colon-less section markers ("Registrant", "Administrative",
-		// "Technical", "Billing", "Nameservers"). Emit a sectionheader so the
-		// splitter assigns the right type to the following key/value block.
+		// .dk / .it-style colon-less section markers ("Registrant",
+		// "Administrative", "Technical", "Billing", "Registrar"). Emit a
+		// sectionheader so the splitter assigns the right type to the
+		// following key/value block. .it uses both the singular form
+		// ("Admin Contact") and the plural ("Technical Contacts") and
+		// introduces the registrar block with a bare "Registrar" line.
 		switch strings.ToLower(strings.TrimSpace(text)) {
 		case "registrant", "holder":
 			p.addNode("KeyValue", "Registrant", "")
 			p.consumeUntilNewline()
 			return
-		case "administrative", "administrative contact":
+		case "administrative", "administrative contact", "admin contact":
 			p.addNode("KeyValue", "Administrative Contact", "")
 			p.consumeUntilNewline()
 			return
-		case "technical", "technical contact", "tech":
+		case "technical", "technical contact", "technical contacts", "tech":
 			p.addNode("KeyValue", "Technical Contact", "")
 			p.consumeUntilNewline()
 			return
 		case "billing", "billing contact":
 			p.addNode("KeyValue", "Billing Contact", "")
+			p.consumeUntilNewline()
+			return
+		case "registrar":
+			// .it format: bare "Registrar" header introduces a keyed
+			// sub-block (Organization/Name/Web/...). Emit a section
+			// header node so the splitter labels the resulting section
+			// as SectionRegistrar instead of letting it default to
+			// Administrative via inferSectionType's name/org fallback.
+			p.addNode("KeyValue", "Registrar", "")
 			p.consumeUntilNewline()
 			return
 		}
@@ -679,10 +691,91 @@ func (p *Parser) parseColonFormat() bool {
 			p.lastHeaderKey = ""
 		}
 		p.addNode("KeyValue", key, value)
+
+		// .it format: "Address: <street>" is followed by 1–4 indented
+		// continuation lines that hold city / postal / province / country
+		// in fixed positional order. Detect and consume them inline so the
+		// downstream extractor sees separate City/PostalCode/Province/Country
+		// nodes instead of a single street string with everything jammed in.
+		if strings.EqualFold(strings.TrimSpace(key), "address") && value != "" {
+			p.consumeUntilNewline()
+			p.parseItAddressContinuationLines()
+			return true
+		}
 	}
 
 	p.consumeUntilNewline()
 	return true
+}
+
+// parseItAddressContinuationLines reads the indented continuation lines that
+// follow an "Address:" key in the .it WHOIS format. The format always emits:
+//
+//	Address:        <street>
+//	                <city>
+//	                <postal_code>
+//	                <province_code>
+//	                <country_code>
+//
+// Some entries omit one or more of the trailing fields. We stop as soon as a
+// line looks like a new key/value (contains a colon) or is blank.
+//
+// Lines are classified positionally relative to the .it template:
+//
+//	pos 1 → city
+//	pos 2 → postal code
+//	pos 3 → province
+//	pos 4 → country
+//
+// If a line is the only continuation and looks like a country code, we treat
+// it as country instead of city — small but common in cut-down records.
+func (p *Parser) parseItAddressContinuationLines() {
+	var lines []string
+	for !p.isAtEnd() {
+		if p.peek().Type == TOKEN_SECTION_BREAK || p.peek().Type == TOKEN_EOF {
+			break
+		}
+		if p.peek().Type == TOKEN_NEWLINE {
+			p.advance()
+			continue
+		}
+		// New key/value line ends the address block.
+		if p.findTokenInLine(TOKEN_COLON) != -1 {
+			break
+		}
+		// Tab-format line — also a new field.
+		if p.findTokenInLine(TOKEN_TAB) != -1 {
+			break
+		}
+		text := strings.TrimSpace(p.collectLineText())
+		if text == "" {
+			p.consumeUntilNewline()
+			continue
+		}
+		lines = append(lines, text)
+		p.consumeUntilNewline()
+		if len(lines) >= 4 {
+			break
+		}
+	}
+
+	// Emit positional fields. The current section is whatever contact role
+	// the parent block belongs to — we don't need to know which one, since
+	// the unprefixed contact field map already maps "city" / "postal code"
+	// / "province" / "country" to the right slots in either prefixed or
+	// section-based extraction.
+	for i, v := range lines {
+		switch i {
+		case 0:
+			p.addNode("KeyValue", "City", v)
+		case 1:
+			p.addNode("KeyValue", "Postal Code", v)
+		case 2:
+			p.addNode("KeyValue", "Province", v)
+		case 3:
+			p.addNode("KeyValue", "Country", v)
+		}
+	}
 }
 
 // parseTabFormat handles tab-separated format
@@ -857,6 +950,24 @@ func (p *Parser) parseRegistrarContinuationLines() {
 		case looksLikeCountryName(lineText):
 			// .pl: "United States" appearing on its own line in the registrar block
 			p.addNode("KeyValue", "Registrar Country", lineText)
+		case looksLikeBilingualCountryName(lineText):
+			// .pl: "Francja/France", "Polska/Poland", "Cypr/Cyprus" — the
+			// registry emits the country as "<local>/<english>". Take the
+			// English half (after the slash).
+			parts := strings.SplitN(lineText, "/", 2)
+			english := strings.TrimSpace(parts[1])
+			p.addNode("KeyValue", "Registrar Country", english)
+		case looksLikePostalCity(lineText) && len(streetParts) > 0:
+			// .pl: "59100 Roubaix", "53-613 Wrocław", "8021JB Zwolle". Only
+			// promote when we already have at least one street line — a
+			// trailing postal+city line should not be the first thing we see.
+			postal, city := splitPostalCity(lineText)
+			if postal != "" {
+				p.addNode("KeyValue", "Registrar Postal Code", postal)
+			}
+			if city != "" {
+				p.addNode("KeyValue", "Registrar City", city)
+			}
 		default:
 			// Free-text line. Append to Street UNTIL we see the first classified
 			// line. .ch concatenates "2150 ..." + "US-ID 83642 Meridian" because

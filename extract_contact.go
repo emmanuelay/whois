@@ -298,6 +298,30 @@ func sectionTypeToRole(t SectionType) ContactRole {
 	return ""
 }
 
+// sectionHasExplicitAddressKeys returns true if the section contains a node
+// whose original key (after lowercasing and trimming) literally references
+// a city / country / postal field. The .tw/.edu positional parsers emit
+// keys like "Registrant City" / "Administrative Country" with synthesised
+// prefixes — those still match here, but a section that has *no* such key
+// (an unkeyed positional block) will return false and stay combinable.
+//
+// Used by extractContactFromSection to suppress the .tw/.edu Street + City
+// + Country merge for formats like .kz that emit explicit "City:" / "Country:"
+// keys but legitimately leave Postal Code empty.
+func sectionHasExplicitAddressKeys(section Section) bool {
+	for _, n := range section.Nodes {
+		k := strings.ToLower(strings.TrimSpace(n.Key))
+		if k == "" {
+			continue
+		}
+		if strings.Contains(k, "city") || strings.Contains(k, "country") ||
+			strings.Contains(k, "postal") || strings.Contains(k, "zip") {
+			return true
+		}
+	}
+	return false
+}
+
 // extractContactFromSection extracts contact data from a section.
 //
 // When the section is typed as a specific contact role (Registrant/Admin/
@@ -387,9 +411,14 @@ func extractContactFromSection(section Section) *Contact {
 		}
 	}
 
-	// .tw/.edu format: has street, city, country, but NO postal code
+	// .tw/.edu format: has street, city, country, but NO postal code.
+	// This combine is for *positional* address blocks where city / country
+	// were inferred from line position, not from an explicit key. .kz uses
+	// real keyed fields ("City: Astana", "Country: KZ") and must NOT be
+	// combined — its empty Postal Code line is just "no postal code on file",
+	// not a signal to fold the rest of the address into Street.
 	if contact.Street != "" && contact.City != "" && contact.Country != "" && contact.PostalCode == "" &&
-		section.Type != SectionRegistrar {
+		section.Type != SectionRegistrar && !sectionHasExplicitAddressKeys(section) {
 		shouldCombine = true
 	}
 

@@ -340,10 +340,24 @@ func (l *Lexer) Parse() *AST {
 	return parser.Parse()
 }
 
-// ParseToWhoisInfo is a convenience method that lexes, parses, and extracts to WhoisInfo
+// ParseToWhoisInfo is a convenience method that lexes, parses, and extracts
+// to WhoisInfo. Before tokenizing, it classifies the raw response: if the
+// body is a not-found / available / throttle / empty notice, it returns a
+// WhoisInfo with only Status populated and skips the (futile) extraction
+// pass. Callers can branch on info.Status to distinguish "no record"
+// responses from real records that happen to have most fields blank.
 func (l *Lexer) ParseToWhoisInfo() *WhoisInfo {
+	status := ClassifyResponse(l.raw)
+	if status != StatusOK {
+		return &WhoisInfo{Status: status}
+	}
 	ast := l.Parse()
-	return Extract(ast)
+	info := Extract(ast)
+	if info == nil {
+		info = &WhoisInfo{}
+	}
+	info.Status = status
+	return info
 }
 
 // tokenTypeName returns the string name of a token type

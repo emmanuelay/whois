@@ -139,10 +139,12 @@ func classifyField(key string, value string) (category FieldCategory, fieldName 
 	// .eu/.dk/.tk-style: bare contact-role header with empty value. Emit a
 	// sectionheader so the splitter labels the section. Includes the .tk
 	// "Owner contact:" / "Admin contact:" / "Tech contact:" / "Billing contact:"
-	// short forms (Freenom .tk format).
+	// short forms (Freenom .tk format), the .it "Technical Contacts" plural
+	// form, and the bare ".it" Registrar header that introduces a registrar
+	// info block.
 	if value == "" {
 		switch strings.TrimSpace(lower) {
-		case "technical", "tech contact":
+		case "technical", "tech contact", "technical contacts":
 			return "contact", "sectionheader", "tech"
 		case "administrative", "admin contact":
 			return "contact", "sectionheader", "admin"
@@ -150,6 +152,13 @@ func classifyField(key string, value string) (category FieldCategory, fieldName 
 			return "contact", "sectionheader", "billing"
 		case "owner contact":
 			return "contact", "sectionheader", "registrant"
+		case "registrar":
+			// .it format: bare "Registrar" header (no value) introduces a
+			// keyed sub-block (Organization/Name/Web/...). Emit a registrar-
+			// category sectionheader so the parser splits the section here
+			// and inferSectionType can type the resulting section as
+			// SectionRegistrar via its existing "registrar" keyword check.
+			return CategoryRegistrar, "sectionheader", ""
 		}
 	}
 

@@ -49,12 +49,18 @@ const (
 
 // WhoisInfo storing domain whois info
 type WhoisInfo struct {
-	Domain         *Domain  `json:"domain,omitempty"`
-	Registrar      *Contact `json:"registrar,omitempty"`
-	Registrant     *Contact `json:"registrant,omitempty"`
-	Administrative *Contact `json:"administrative,omitempty"`
-	Technical      *Contact `json:"technical,omitempty"`
-	Billing        *Contact `json:"billing,omitempty"`
+	// Status reflects the high-level classification of the source response
+	// (see ResponseStatus). When Status != StatusOK the contact / domain
+	// fields will typically be empty — the response was a not-found notice,
+	// throttle message, or other non-record body — and consumers should
+	// treat the absence of data as expected rather than as a parser failure.
+	Status         ResponseStatus `json:"status,omitempty"`
+	Domain         *Domain        `json:"domain,omitempty"`
+	Registrar      *Contact       `json:"registrar,omitempty"`
+	Registrant     *Contact       `json:"registrant,omitempty"`
+	Administrative *Contact       `json:"administrative,omitempty"`
+	Technical      *Contact       `json:"technical,omitempty"`
+	Billing        *Contact       `json:"billing,omitempty"`
 }
 
 // Domain storing domain name info.

@@ -453,6 +453,109 @@ func fuzzyCountryMatch(v string) bool {
 	return false
 }
 
+// looksLikeBilingualCountryName recognises the .pl-style "<Local>/<English>"
+// country line (e.g. "Francja/France", "Polska/Poland", "Cypr/Cyprus"). Both
+// halves must be plain alphabetic words and the right-hand side must match
+// looksLikeCountryName so we don't false-positive on URLs or paths.
+func looksLikeBilingualCountryName(s string) bool {
+	t := strings.TrimSpace(s)
+	if len(t) > 60 || len(t) < 5 {
+		return false
+	}
+	parts := strings.SplitN(t, "/", 2)
+	if len(parts) != 2 {
+		return false
+	}
+	left := strings.TrimSpace(parts[0])
+	right := strings.TrimSpace(parts[1])
+	if left == "" || right == "" {
+		return false
+	}
+	// Both halves must be word-only (no digits, no punctuation other than
+	// spaces and unicode letters) — rules out URLs like "http://x" and
+	// path-style values.
+	if !isWordOnly(left) || !isWordOnly(right) {
+		return false
+	}
+	return looksLikeCountryName(right)
+}
+
+// isWordOnly reports whether s consists of only letters and spaces, with
+// at least one letter. Used to gate looksLikeBilingualCountryName so it
+// only fires on clean "<Local>/<English>" pairs.
+func isWordOnly(s string) bool {
+	hasLetter := false
+	for _, r := range s {
+		if r == ' ' || r == '-' {
+			continue
+		}
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || r >= 0x80) {
+			return false
+		}
+		hasLetter = true
+	}
+	return hasLetter
+}
+
+// looksLikePostalCity reports whether a free-text line looks like a postal
+// code followed by a city name, in any of the common formats:
+//
+//	"59100 Roubaix"      — numeric postal + city  (.fr / .pl)
+//	"53-613 Wrocław"     — hyphenated numeric postal + city (.pl)
+//	"8021JB Zwolle"      — alphanumeric postal + city (.nl)
+//	"3032AC Rotterdam"   — alphanumeric postal + city (.nl)
+//	"85034 Phoenix"      — US ZIP + city
+//
+// The discriminator is: the first whitespace-delimited token contains at
+// least one digit and is short, the remainder is non-empty, the whole
+// line is short, and the line does not look like a phone number, URL, or
+// email. False negatives are acceptable — the line will fall through to
+// the existing street-accumulation path, which is the safe default.
+func looksLikePostalCity(s string) bool {
+	t := strings.TrimSpace(s)
+	if t == "" || len(t) > 60 {
+		return false
+	}
+	if strings.ContainsAny(t, "@:/") || strings.HasPrefix(t, "+") {
+		return false
+	}
+	parts := strings.SplitN(t, " ", 2)
+	if len(parts) != 2 {
+		return false
+	}
+	postal := strings.TrimSpace(parts[0])
+	city := strings.TrimSpace(parts[1])
+	if postal == "" || city == "" || len(postal) > 12 {
+		return false
+	}
+	hasDigit := false
+	for _, r := range postal {
+		if r >= '0' && r <= '9' {
+			hasDigit = true
+		} else if !((r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || r == '-') {
+			return false
+		}
+	}
+	if !hasDigit {
+		return false
+	}
+	// City part should not itself look like a phone number or URL fragment.
+	if strings.ContainsAny(city, "@:") || strings.HasPrefix(city, "+") {
+		return false
+	}
+	return true
+}
+
+// splitPostalCity splits a "<postal> <city>" line into its two parts.
+// Returns ("", "") for inputs that do not match the expected shape.
+func splitPostalCity(s string) (postal, city string) {
+	parts := strings.SplitN(strings.TrimSpace(s), " ", 2)
+	if len(parts) != 2 {
+		return "", ""
+	}
+	return strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])
+}
+
 // countryFuzzThreshold returns the maximum edit distance to accept for a
 // country name of the given length. Names shorter than 5 chars never get a
 // fuzzy match (too prone to false positives); 5–9 chars get distance 1;

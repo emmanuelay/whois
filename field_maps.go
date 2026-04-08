@@ -243,6 +243,7 @@ var registrarFieldMap = map[string]string{
 	"registrar contact information":  "email", // .hk format
 	"website":                        "url",   // .fr/.wf/.yt format
 	"registrar www":                  "url",   // .pl format (.pl nazwa uses "registrar www: www.nazwa.pl")
+	"web":                            "url",   // .it format (Registrar block: "Web: https://www.register.it")
 }
 
 // contactUnprefixedFieldMap maps contact field keys for section-based formats
