@@ -4,11 +4,27 @@ package whois
 // dedicated Registrar section if one exists (and is not redacted-only) and
 // otherwise falls back to scanning all registrar-categorised nodes.
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // extractRegistrar extracts registrar information from the AST
 func extractRegistrar(ast *AST) *Contact {
 	contact := &Contact{}
+
+	// Track nodes that the SectionRegistrar branch already consumed so the
+	// global-node scan below doesn't re-process them. Without this filter,
+	// the global scan would re-visit the same nodes and append duplicates
+	// to fields that accumulate (Street appends with ",", phone gets
+	// auto-promoted to Fax on second occurrence).
+	consumedFromSection := map[string]bool{}
+	markConsumed := func(s Section) {
+		for _, n := range s.Nodes {
+			fp := fmt.Sprintf("%d|%s|%s", n.Line, n.Key, n.Value)
+			consumedFromSection[fp] = true
+		}
+	}
 
 	// Try to find a Registrar section first — but skip ones whose values are
 	// redacted/tiered-access placeholders (com_rockcreekcc.com keeps the real
@@ -37,11 +53,14 @@ func extractRegistrar(ast *AST) *Contact {
 			break // fall through to global-node scan
 		}
 		if c := extractContactFromSection(section); c != nil {
-			return c
+			// Use the section result as the base, but DO NOT return early —
+			// fall through to the global-node scan to augment any fields
+			// that live in other sections (qkmedica.com puts the registrar
+			// Name / IANA ID / URL in the Domain section while the Abuse
+			// Contact phone/email end up in this Registrar-typed section).
+			contact = c
+			markConsumed(section)
 		}
-		// Empty section — fall through to global-node scan instead of
-		// returning nil and losing the real registrar fields stored
-		// elsewhere in the AST.
 		break
 	}
 
@@ -64,6 +83,10 @@ func extractRegistrar(ast *AST) *Contact {
 	// Otherwise, look for registrar fields in all nodes
 	for _, node := range ast.Nodes {
 		if node.FieldCategory != "registrar" {
+			continue
+		}
+		fp := fmt.Sprintf("%d|%s|%s", node.Line, node.Key, node.Value)
+		if consumedFromSection[fp] {
 			continue
 		}
 

@@ -388,6 +388,17 @@ func extractContactFromSection(section Section) *Contact {
 			continue
 		}
 
+		// Registrar sections must not absorb explicitly role-tagged contact
+		// nodes — qkmedica.com puts every "Registrant Foo" / "Admin Foo" /
+		// "Tech Foo" line inside a section that inferSectionType labelled
+		// Registrar (because "Registrar Abuse Contact Email:" was the first
+		// node), and without this filter all the registrant/admin/tech
+		// fields get merged into the registrar contact (and Street is
+		// triplicated by populateContactField's accumulation logic).
+		if section.Type == SectionRegistrar && node.ContactType != "" && node.ContactType != RoleNone {
+			continue
+		}
+
 		value := strings.TrimSpace(node.Value)
 		if value == "" {
 			continue

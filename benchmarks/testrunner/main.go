@@ -82,6 +82,11 @@ func main() {
 	oursDir := filepath.Join(*outDir, "ours")
 	likeDir := filepath.Join(*outDir, "likexians")
 	diffDir := filepath.Join(*outDir, "diffs")
+	// Wipe the diffs directory each run — testrunner only writes a diff
+	// file when ours and likexians disagree on at least one field, so a
+	// stale file from a previous run would falsely look like a current
+	// disagreement after a parser fix closed it.
+	_ = os.RemoveAll(diffDir)
 	for _, d := range []string{oursDir, likeDir, diffDir} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			fmt.Fprintln(os.Stderr, "testrunner:", err)
