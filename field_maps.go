@@ -215,6 +215,7 @@ var registrarFieldMap = map[string]string{
 	"authorized agency":              "name", // .kr format
 	"registration service provider":  "name", // .tw format
 	"registrar url":                  "url",
+	"registrar-url":                  "url", // .si format (hyphenated)
 	"registration service url":       "url", // .tw format
 	"url":                            "url", // .uk format (appears after Registrar)
 	"referral url":                   "url", // .ro format

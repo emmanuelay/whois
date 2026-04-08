@@ -13,6 +13,13 @@ func extractRegistrar(ast *AST) *Contact {
 	// Try to find a Registrar section first — but skip ones whose values are
 	// redacted/tiered-access placeholders (com_rockcreekcc.com keeps the real
 	// registrar info in the Domain section).
+	//
+	// Also skip "phantom" Registrar sections that inferSectionType produced
+	// from a stray boilerplate line like "Accredited Registrar, contact us at"
+	// — these contain no real fields and would otherwise short-circuit the
+	// global-node scan that holds the actual Registrar / Registrar URL /
+	// Registrar IANA ID lines (commonly found in the Domain section of
+	// gTLD records).
 	for _, section := range ast.Sections {
 		if section.Type != SectionRegistrar {
 			continue
@@ -29,7 +36,13 @@ func extractRegistrar(ast *AST) *Contact {
 		if looksRedacted {
 			break // fall through to global-node scan
 		}
-		return extractContactFromSection(section)
+		if c := extractContactFromSection(section); c != nil {
+			return c
+		}
+		// Empty section — fall through to global-node scan instead of
+		// returning nil and losing the real registrar fields stored
+		// elsewhere in the AST.
+		break
 	}
 
 	// If a (redacted) Registrar section exists, prefer its URL even though we
