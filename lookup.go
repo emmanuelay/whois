@@ -1,6 +1,7 @@
 package whois
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -28,13 +29,18 @@ type LookupResult struct {
 // has no WHOIS server (.info), or the server is unreachable or throttling.
 //
 // Errors match the same sentinels as Retrieve. If both protocols fail, the
-// error matches both causes.
-func Lookup(domain string) (*LookupResult, error) {
-	return lookup(domain, Retrieve, LookupRDAP)
+// error matches both causes. RDAP is not tried once ctx is done.
+func Lookup(ctx context.Context, domain string) (*LookupResult, error) {
+	return lookup(ctx, domain, Retrieve, LookupRDAP)
 }
 
-func lookup(domain string, retrieve func(string) (string, error), rdap func(string) (*LookupResult, error)) (*LookupResult, error) {
-	resp, whoisErr := retrieve(domain)
+func lookup(
+	ctx context.Context,
+	domain string,
+	retrieve func(context.Context, string) (string, error),
+	rdap func(context.Context, string) (*LookupResult, error),
+) (*LookupResult, error) {
+	resp, whoisErr := retrieve(ctx, domain)
 	if whoisErr == nil {
 		return &LookupResult{
 			Info:   NewLexer(resp).ParseToWhoisInfo(),
@@ -42,11 +48,11 @@ func lookup(domain string, retrieve func(string) (string, error), rdap func(stri
 			Raw:    []string{resp},
 		}, nil
 	}
-	if errors.Is(whoisErr, ErrInvalidDomain) || errors.Is(whoisErr, ErrNotFound) || errors.Is(whoisErr, ErrAvailable) {
+	if errors.Is(whoisErr, ErrInvalidDomain) || errors.Is(whoisErr, ErrNotFound) || errors.Is(whoisErr, ErrAvailable) || ctx.Err() != nil {
 		return nil, whoisErr
 	}
 
-	result, rdapErr := rdap(domain)
+	result, rdapErr := rdap(ctx, domain)
 	switch {
 	case rdapErr == nil:
 		return result, nil

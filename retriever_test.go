@@ -1,9 +1,12 @@
 package whois
 
 import (
+	"context"
 	"errors"
+	"net"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseReferral(t *testing.T) {
@@ -28,13 +31,13 @@ func TestParseReferral(t *testing.T) {
 }
 
 func TestRetrieveEmptyDomain(t *testing.T) {
-	if _, err := Retrieve(""); err == nil {
+	if _, err := Retrieve(t.Context(), ""); err == nil {
 		t.Error("expected error for empty domain")
 	}
 }
 
 func TestRetrieveInvalidDomain(t *testing.T) {
-	if _, err := Retrieve("nodot"); err == nil {
+	if _, err := Retrieve(t.Context(), "nodot"); err == nil {
 		t.Error("expected error for domain without TLD")
 	}
 }
@@ -43,7 +46,7 @@ func TestRetrieveGoogleCom(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in -short mode")
 	}
-	resp, err := Retrieve("google.com")
+	resp, err := Retrieve(t.Context(), "google.com")
 	if err != nil {
 		t.Fatalf("Retrieve: %v", err)
 	}
@@ -60,7 +63,7 @@ func TestRetrieveIANAExample(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in -short mode")
 	}
-	resp, err := Retrieve("iana.org")
+	resp, err := Retrieve(t.Context(), "iana.org")
 	if err != nil {
 		t.Fatalf("Retrieve: %v", err)
 	}
@@ -74,7 +77,7 @@ func TestRetrieveNotFound(t *testing.T) {
 		t.Skip("skipping network test in -short mode")
 	}
 	// A domain that is extremely unlikely to be registered.
-	resp, err := Retrieve("this-domain-should-not-exist-zzzqqq-12345.com")
+	resp, err := Retrieve(t.Context(), "this-domain-should-not-exist-zzzqqq-12345.com")
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Retrieve: got error %v, want ErrNotFound", err)
 	}
@@ -123,7 +126,7 @@ func TestRetrieveReferrals(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := retrieve(c.domain, func(server, _ string) (string, error) {
+			got, err := retrieve(t.Context(), c.domain, func(_ context.Context, server, _ string) (string, error) {
 				if body, ok := c.replies[server]; ok {
 					return body, nil
 				}
@@ -136,5 +139,39 @@ func TestRetrieveReferrals(t *testing.T) {
 				t.Errorf("body = %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// silentServer accepts connections but never answers.
+func silentServer(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	return l.Addr().String()
+}
+
+func TestQueryContext(t *testing.T) {
+	addr := silentServer(t)
+	start := time.Now()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	_, err := queryAddr(ctx, addr, "example.com")
+	if !errors.Is(err, context.Canceled) || errors.Is(err, ErrTimeout) {
+		t.Errorf("cancelled: error = %v, want context.Canceled only", err)
+	}
+
+	ctx, cancel = context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	_, err = queryAddr(ctx, addr, "example.com")
+	if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, ErrTimeout) {
+		t.Errorf("deadline: error = %v, want DeadlineExceeded and ErrTimeout", err)
+	}
+
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %v, context was not respected", d)
 	}
 }

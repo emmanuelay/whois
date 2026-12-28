@@ -1,9 +1,11 @@
 package whois
 
 import (
+	"context"
 	"errors"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 )
@@ -32,12 +34,12 @@ const (
 
 // fakeRDAP serves replies by URL; anything else fails to dial.
 func fakeRDAP(replies map[string]rdapReply) *rdapClient {
-	return &rdapClient{get: func(u string) (int, []byte, error) {
+	return newRDAPClient(func(_ context.Context, u string) (int, []byte, error) {
 		if r, ok := replies[u]; ok {
 			return r.status, r.body, nil
 		}
 		return 0, nil, ErrDial
-	}}
+	})
 }
 
 func TestLookupRDAPMergesRegistrar(t *testing.T) {
@@ -46,7 +48,7 @@ func TestLookupRDAPMergesRegistrar(t *testing.T) {
 		githubRegistry:   {200, rdapFixture(t, "github.info.registry.json")},
 		githubRegistrar:  {200, rdapFixture(t, "github.info.registrar.json")},
 	})
-	got, err := c.lookup("GitHub.info")
+	got, err := c.lookup(t.Context(), "GitHub.info")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +97,7 @@ func TestLookupRDAPIgnoresBadRegistrar(t *testing.T) {
 				rdapBootstrapURL: {200, []byte(testBootstrap)},
 				githubRegistry:   {200, rdapFixture(t, "github.info.registry.json")},
 				githubRegistrar:  reply,
-			}).lookup("github.info")
+			}).lookup(t.Context(), "github.info")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -124,11 +126,11 @@ func TestLookupRDAPErrors(t *testing.T) {
 		"down.info":    ErrDial,
 		"кц.рф":        ErrNotFound, // proves the query is sent in punycode
 	} {
-		if _, err := c.lookup(domain); !errors.Is(err, want) {
+		if _, err := c.lookup(t.Context(), domain); !errors.Is(err, want) {
 			t.Errorf("%q: error = %v, want %v", domain, err, want)
 		}
 	}
-	if _, err := fakeRDAP(nil).lookup("github.info"); !errors.Is(err, ErrIANAUnavailable) {
+	if _, err := fakeRDAP(nil).lookup(t.Context(), "github.info"); !errors.Is(err, ErrIANAUnavailable) {
 		t.Errorf("bootstrap down: error = %v, want ErrIANAUnavailable", err)
 	}
 }
@@ -193,9 +195,9 @@ func TestLookupFallback(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := lookup("example.com",
-				func(string) (string, error) { return record, c.whoisErr },
-				func(string) (*LookupResult, error) {
+			got, err := lookup(t.Context(), "example.com",
+				func(context.Context, string) (string, error) { return record, c.whoisErr },
+				func(context.Context, string) (*LookupResult, error) {
 					if c.rdapErr != nil {
 						return nil, c.rdapErr
 					}
@@ -213,12 +215,48 @@ func TestLookupFallback(t *testing.T) {
 	}
 }
 
+func TestLookupSkipsRDAPWhenCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	_, err := lookup(ctx, "example.com",
+		func(ctx context.Context, _ string) (string, error) {
+			cancel()
+			return "", ctx.Err()
+		},
+		func(context.Context, string) (*LookupResult, error) {
+			t.Error("RDAP tried after cancellation")
+			return nil, ErrDial
+		})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want context.Canceled", err)
+	}
+}
+
+// A caller waiting on someone else's bootstrap fetch must still be cancellable.
+func TestRDAPBootstrapWaitContext(t *testing.T) {
+	c := fakeRDAP(nil)
+	c.lock <- struct{}{}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := c.lookup(ctx, "github.info"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("error = %v, want context.DeadlineExceeded", err)
+	}
+}
+
+func TestRDAPGetContext(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	_, _, err := rdapGet(ctx, "http://"+silentServer(t))
+	if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, ErrTimeout) {
+		t.Errorf("error = %v, want DeadlineExceeded and ErrTimeout", err)
+	}
+}
+
 func TestLookupInfoLive(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network test in -short mode")
 	}
 	t.Parallel()
-	got, err := Lookup("wikipedia.info")
+	got, err := Lookup(t.Context(), "wikipedia.info")
 	if err != nil {
 		t.Fatal(err)
 	}

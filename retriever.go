@@ -1,6 +1,7 @@
 package whois
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -27,7 +28,7 @@ var fallbackServers = map[string]string{
 }
 
 // queryFunc sends one whois query to server and returns the response body.
-type queryFunc func(server, domain string) (string, error)
+type queryFunc func(ctx context.Context, server, domain string) (string, error)
 
 // Retrieve queries the authoritative whois server for the given domain and
 // returns the full, unprocessed whois response from the deepest server in
@@ -42,20 +43,23 @@ type queryFunc func(server, domain string) (string, error)
 // non-OK condition (throttle / not-found / available / empty), the body
 // is returned alongside the matching sentinel so callers can still
 // inspect or log the raw text.
-func Retrieve(domain string) (string, error) {
-	return retrieve(domain, query)
+//
+// Cancelling ctx aborts the lookup. Independently of ctx, each server gets at
+// most 10 seconds to connect and 10 to answer.
+func Retrieve(ctx context.Context, domain string) (string, error) {
+	return retrieve(ctx, domain, query)
 }
 
-func retrieve(domain string, query queryFunc) (string, error) {
+func retrieve(ctx context.Context, domain string, query queryFunc) (string, error) {
 	domain, tld, err := normalizeDomain(domain)
 	if err != nil {
 		return "", err
 	}
 
 	// Step 1: ask IANA which whois server is authoritative for the TLD.
-	ianaResp, err := query(ianaWhoisServer, tld)
+	ianaResp, err := query(ctx, ianaWhoisServer, tld)
 	if err != nil {
-		return "", fmt.Errorf("%w: %v", ErrIANAUnavailable, err)
+		return "", fmt.Errorf("%w: %w", ErrIANAUnavailable, err)
 	}
 	server := parseReferral(ianaResp)
 	if server == "" {
@@ -81,7 +85,7 @@ func retrieve(domain string, query queryFunc) (string, error) {
 		}
 		visited[server] = true
 
-		next, err := query(server, domain)
+		next, err := query(ctx, server, domain)
 		if err != nil {
 			if resp != "" {
 				// Keep the last successful response and stop following.
@@ -114,37 +118,54 @@ func retrieve(domain string, query queryFunc) (string, error) {
 	return resp, nil
 }
 
-// query opens a TCP connection to the given whois server, writes the
-// query, and returns the full response body. Errors are wrapped in one of
-// the typed sentinels (ErrDial / ErrTimeout / ErrIO) so callers can branch
-// on cause via errors.Is.
-func query(server, domain string) (string, error) {
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort(server, whoisPort), defaultTimeout)
+// query sends domain to the whois server and returns the full response body.
+func query(ctx context.Context, server, domain string) (string, error) {
+	return queryAddr(ctx, net.JoinHostPort(server, whoisPort), domain)
+}
+
+// queryAddr performs one whois exchange with addr. Errors are wrapped by
+// netError so callers can branch on cause via errors.Is.
+func queryAddr(ctx context.Context, addr, domain string) (string, error) {
+	dialer := net.Dialer{Timeout: defaultTimeout}
+	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		if isTimeout(err) {
-			return "", fmt.Errorf("%w: dial %s: %v", ErrTimeout, server, err)
-		}
-		return "", fmt.Errorf("%w: dial %s: %v", ErrDial, server, err)
+		return "", netError(ctx, ErrDial, "dial "+addr, err)
 	}
 	defer conn.Close()
 
 	_ = conn.SetDeadline(time.Now().Add(defaultTimeout))
+	// Unblock pending reads and writes as soon as ctx is done.
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
 
 	if _, err := fmt.Fprintf(conn, "%s\r\n", domain); err != nil {
-		if isTimeout(err) {
-			return "", fmt.Errorf("%w: write %s: %v", ErrTimeout, server, err)
-		}
-		return "", fmt.Errorf("%w: write %s: %v", ErrIO, server, err)
+		return "", netError(ctx, ErrIO, "write "+addr, err)
 	}
-
 	data, err := io.ReadAll(conn)
 	if err != nil {
-		if isTimeout(err) {
-			return "", fmt.Errorf("%w: read %s: %v", ErrTimeout, server, err)
-		}
-		return "", fmt.Errorf("%w: read %s: %v", ErrIO, server, err)
+		return "", netError(ctx, ErrIO, "read "+addr, err)
 	}
 	return string(data), nil
+}
+
+// netError wraps a network error. If ctx ended, the result matches the
+// context's error (and ErrTimeout, for a deadline); otherwise it matches
+// ErrTimeout or the given fallback sentinel.
+func netError(ctx context.Context, fallback error, op string, err error) error {
+	ctxErr := ctx.Err()
+	// The network stack can notice an expired deadline just before ctx does.
+	if deadline, ok := ctx.Deadline(); ctxErr == nil && ok && !time.Now().Before(deadline) {
+		ctxErr = context.DeadlineExceeded
+	}
+	switch {
+	case errors.Is(ctxErr, context.DeadlineExceeded):
+		return fmt.Errorf("%w: %s: %w", ErrTimeout, op, ctxErr)
+	case ctxErr != nil:
+		return fmt.Errorf("whois: %s: %w", op, ctxErr)
+	case isTimeout(err):
+		return fmt.Errorf("%w: %s: %v", ErrTimeout, op, err)
+	}
+	return fmt.Errorf("%w: %s: %v", fallback, op, err)
 }
 
 // isTimeout reports whether err (or anything it wraps) implements the

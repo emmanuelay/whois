@@ -9,6 +9,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -36,7 +37,7 @@ func main() {
 	if *rdap {
 		lookup = whois.LookupRDAP
 	}
-	result, err := lookup(domain)
+	result, err := lookup(context.Background(), domain)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
 		os.Exit(1)

@@ -30,6 +30,7 @@ Output is JSON containing `domain`, `registrar`, `registrant`, `administrative`,
 package main
 
 import (
+    "context"
     "encoding/json"
     "fmt"
 
@@ -37,7 +38,7 @@ import (
 )
 
 func main() {
-    result, err := whois.Lookup("example.com")
+    result, err := whois.Lookup(context.Background(), "example.com")
     if err != nil {
         panic(err)
     }
@@ -48,11 +49,13 @@ func main() {
 
 `Lookup` asks WHOIS first and falls back to RDAP when the TLD has no WHOIS server, or the server is unreachable or throttling. `result.Source` says which one answered and `result.Raw` holds the unprocessed bodies.
 
+Cancel or bound a lookup through its context. An expired deadline matches both `ErrTimeout` and `context.DeadlineExceeded`. A lookup contacts several servers in turn, each with its own 10-second limits, so set a deadline if you need to cap the total.
+
 Lower-level entry points:
 
-- `LookupRDAP(domain)` — RDAP only. Merges the registry's record with the registrar's, when linked.
+- `LookupRDAP(ctx, domain)` — RDAP only. Merges the registry's record with the registrar's, when linked.
 - `ParseRDAP(body)` — parse an RDAP domain response you already have.
-- `Retrieve(domain)` — raw WHOIS text only, no RDAP fallback. Parse it with `NewLexer(resp).ParseToWhoisInfo()`.
+- `Retrieve(ctx, domain)` — raw WHOIS text only, no RDAP fallback. Parse it with `NewLexer(resp).ParseToWhoisInfo()`.
 
 RDAP values the server marks as redacted are left blank; WHOIS placeholders are kept as sent.
 

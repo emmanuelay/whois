@@ -6,6 +6,7 @@ package whois
 // the WHOIS parser produces.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +14,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"golang.org/x/net/idna"
@@ -40,22 +40,30 @@ var (
 //
 // Errors use the same sentinels as Retrieve, plus ErrNoRDAPServer and
 // ErrInvalidRDAP.
-func LookupRDAP(domain string) (*LookupResult, error) {
-	return defaultRDAP.lookup(domain)
+func LookupRDAP(ctx context.Context, domain string) (*LookupResult, error) {
+	return defaultRDAP.lookup(ctx, domain)
 }
 
-var defaultRDAP = &rdapClient{get: rdapGet}
+var defaultRDAP = newRDAPClient(rdapGet)
+
+type rdapGetFunc func(ctx context.Context, url string) (status int, body []byte, err error)
 
 // rdapClient performs lookups and caches the IANA bootstrap file.
 type rdapClient struct {
-	get func(url string) (status int, body []byte, err error)
+	get rdapGetFunc
 
-	mu      sync.Mutex
+	// lock guards the fields below. It is a channel rather than a mutex so
+	// that waiting for another caller's bootstrap fetch respects ctx.
+	lock    chan struct{}
 	servers map[string][]string // TLD → base URLs
 	fetched time.Time
 }
 
-func (c *rdapClient) lookup(domain string) (*LookupResult, error) {
+func newRDAPClient(get rdapGetFunc) *rdapClient {
+	return &rdapClient{get: get, lock: make(chan struct{}, 1)}
+}
+
+func (c *rdapClient) lookup(ctx context.Context, domain string) (*LookupResult, error) {
 	domain, tld, err := normalizeDomain(domain)
 	if err != nil {
 		return nil, err
@@ -67,7 +75,7 @@ func (c *rdapClient) lookup(domain string) (*LookupResult, error) {
 	if tld, err = idna.ToASCII(tld); err != nil {
 		return nil, fmt.Errorf("%w: %q: %v", ErrInvalidDomain, domain, err)
 	}
-	bases, err := c.serversFor(tld)
+	bases, err := c.serversFor(ctx, tld)
 	if err != nil {
 		return nil, err
 	}
@@ -75,8 +83,8 @@ func (c *rdapClient) lookup(domain string) (*LookupResult, error) {
 	var resp *rdapDomain
 	var body []byte
 	for _, base := range bases {
-		resp, body, err = c.fetchDomain(strings.TrimSuffix(base, "/") + "/domain/" + url.PathEscape(ascii))
-		if err == nil || errors.Is(err, ErrNotFound) {
+		resp, body, err = c.fetchDomain(ctx, strings.TrimSuffix(base, "/")+"/domain/"+url.PathEscape(ascii))
+		if err == nil || errors.Is(err, ErrNotFound) || ctx.Err() != nil {
 			break
 		}
 	}
@@ -88,7 +96,7 @@ func (c *rdapClient) lookup(domain string) (*LookupResult, error) {
 	if link := resp.registrarLink(); link != "" {
 		// Best effort. The name check guards against a server answering
 		// with some other domain's record.
-		reg, regBody, err := c.fetchDomain(link)
+		reg, regBody, err := c.fetchDomain(ctx, link)
 		if err == nil && strings.EqualFold(strings.TrimSuffix(reg.LDHName, "."), ascii) {
 			mergeRegistrarInfo(result.Info, reg.toWhoisInfo())
 			result.Raw = append(result.Raw, string(regBody))
@@ -99,11 +107,15 @@ func (c *rdapClient) lookup(domain string) (*LookupResult, error) {
 
 // serversFor returns the RDAP base URLs for tld, refreshing the cached
 // bootstrap file when needed. An outdated copy is used if the refresh fails.
-func (c *rdapClient) serversFor(tld string) ([]string, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func (c *rdapClient) serversFor(ctx context.Context, tld string) ([]string, error) {
+	select {
+	case c.lock <- struct{}{}:
+		defer func() { <-c.lock }()
+	case <-ctx.Done():
+		return nil, netError(ctx, ErrIO, "rdap bootstrap", ctx.Err())
+	}
 	if c.servers == nil || time.Since(c.fetched) > rdapBootstrapTTL {
-		servers, err := c.fetchBootstrap()
+		servers, err := c.fetchBootstrap(ctx)
 		if err == nil {
 			c.servers, c.fetched = servers, time.Now()
 		} else if c.servers == nil {
@@ -116,8 +128,8 @@ func (c *rdapClient) serversFor(tld string) ([]string, error) {
 	return nil, fmt.Errorf("%w: %q", ErrNoRDAPServer, tld)
 }
 
-func (c *rdapClient) fetchBootstrap() (map[string][]string, error) {
-	status, body, err := c.get(rdapBootstrapURL)
+func (c *rdapClient) fetchBootstrap(ctx context.Context) (map[string][]string, error) {
+	status, body, err := c.get(ctx, rdapBootstrapURL)
 	if err != nil {
 		return nil, err
 	}
@@ -146,8 +158,8 @@ func (c *rdapClient) fetchBootstrap() (map[string][]string, error) {
 	return servers, nil
 }
 
-func (c *rdapClient) fetchDomain(u string) (*rdapDomain, []byte, error) {
-	status, body, err := c.get(u)
+func (c *rdapClient) fetchDomain(ctx context.Context, u string) (*rdapDomain, []byte, error) {
+	status, body, err := c.get(ctx, u)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -166,26 +178,20 @@ func (c *rdapClient) fetchDomain(u string) (*rdapDomain, []byte, error) {
 
 var rdapHTTPClient = &http.Client{Timeout: defaultTimeout}
 
-func rdapGet(u string) (int, []byte, error) {
-	req, err := http.NewRequest(http.MethodGet, u, nil)
+func rdapGet(ctx context.Context, u string) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return 0, nil, fmt.Errorf("%w: %v", ErrDial, err)
 	}
 	req.Header.Set("Accept", "application/rdap+json, application/json")
 	resp, err := rdapHTTPClient.Do(req)
 	if err != nil {
-		if isTimeout(err) {
-			return 0, nil, fmt.Errorf("%w: %v", ErrTimeout, err)
-		}
-		return 0, nil, fmt.Errorf("%w: %v", ErrDial, err)
+		return 0, nil, netError(ctx, ErrDial, "get "+u, err)
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, rdapMaxBody))
 	if err != nil {
-		if isTimeout(err) {
-			return 0, nil, fmt.Errorf("%w: read %s: %v", ErrTimeout, u, err)
-		}
-		return 0, nil, fmt.Errorf("%w: read %s: %v", ErrIO, u, err)
+		return 0, nil, netError(ctx, ErrIO, "read "+u, err)
 	}
 	return resp.StatusCode, body, nil
 }
