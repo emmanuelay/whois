@@ -34,26 +34,39 @@ type Token struct {
 
 // Lexer performs lexical analysis on WHOIS data
 type Lexer struct {
-	raw       string
-	runes     []rune
-	pos       int
-	line      int
-	column    int
-	lineStart int
-	tokens    []Token
+	raw    string
+	runes  []rune
+	pos    int
+	line   int
+	column int
+	// inLine is set once the current line has content, i.e. anything but
+	// indentation. Comment markers only count before that.
+	inLine bool
+	tokens []Token
 }
 
 // NewLexer creates a new lexer
 func NewLexer(raw string) *Lexer {
+	raw = normalizeText(raw)
 	return &Lexer{
-		raw:       raw,
-		runes:     []rune(raw),
-		pos:       0,
-		line:      1,
-		column:    1,
-		lineStart: 0,
-		tokens:    make([]Token, 0),
+		raw:    raw,
+		runes:  []rune(raw),
+		pos:    0,
+		line:   1,
+		column: 1,
+		tokens: make([]Token, 0),
 	}
+}
+
+// normalizeText drops a leading byte order mark and converts CRLF and bare CR
+// line endings to LF, so neither ends up inside a key or value.
+func normalizeText(s string) string {
+	s = strings.TrimPrefix(s, "\uFEFF")
+	if strings.Contains(s, "\r") {
+		s = strings.ReplaceAll(s, "\r\n", "\n")
+		s = strings.ReplaceAll(s, "\r", "\n")
+	}
+	return s
 }
 
 // Tokenize performs lexical analysis and returns a list of tokens
@@ -132,13 +145,21 @@ func (l *Lexer) processSectionBreaks(tokens []Token) []Token {
 func (l *Lexer) scanToken() {
 	ch := l.current()
 
+	if l.atCommentMarker() && (!l.inLine || l.restIsDashes()) {
+		l.scanComment()
+		return
+	}
+	if !unicode.IsSpace(ch) {
+		l.inLine = true
+	}
+
 	switch ch {
 	case '\n':
 		l.addToken(TOKEN_NEWLINE, string(ch))
 		l.advance()
 		l.line++
 		l.column = 1
-		l.lineStart = l.pos
+		l.inLine = false
 
 	case '\t':
 		l.addToken(TOKEN_TAB, string(ch))
@@ -163,30 +184,6 @@ func (l *Lexer) scanToken() {
 	case ' ':
 		l.scanWhitespace()
 
-	case '%', '#', ';':
-		l.scanComment()
-
-	case '/':
-		if l.peek() == '/' {
-			l.scanComment()
-		} else {
-			l.scanText()
-		}
-
-	case '>':
-		if l.peek() == '>' && l.peekNext() == '>' {
-			l.scanComment()
-		} else {
-			l.scanText()
-		}
-
-	case '-':
-		if l.peek() == '-' {
-			l.scanComment()
-		} else {
-			l.scanText()
-		}
-
 	case 'h':
 		if l.matchString("http://") || l.matchString("https://") {
 			l.scanURL()
@@ -201,6 +198,37 @@ func (l *Lexer) scanToken() {
 			l.scanText()
 		}
 	}
+}
+
+// atCommentMarker reports whether the input at the current position starts
+// with a comment marker. Only meaningful at the start of a line: elsewhere the
+// same characters are data ("Street: #5 Main St").
+func (l *Lexer) atCommentMarker() bool {
+	switch l.current() {
+	case '%', '#', ';':
+		return true
+	case '/':
+		return l.peek() == '/'
+	case '-':
+		return l.peek() == '-'
+	case '>':
+		return l.peek() == '>' && l.peekNext() == '>'
+	}
+	return false
+}
+
+// restIsDashes reports whether only dashes remain on the line. That is a ruler
+// or a blank value ("Fax: --"), not data.
+func (l *Lexer) restIsDashes() bool {
+	for _, r := range l.runes[l.pos:] {
+		if r == '\n' {
+			break
+		}
+		if r != '-' && !unicode.IsSpace(r) {
+			return false
+		}
+	}
+	return true
 }
 
 // scanWhitespace scans consecutive whitespace characters
@@ -244,17 +272,17 @@ func (l *Lexer) scanComment() {
 
 // scanURL scans a URL
 func (l *Lexer) scanURL() {
-	start := l.pos
+	start, column := l.pos, l.column
 	for l.pos < len(l.runes) && l.current() != '\n' && !unicode.IsSpace(l.current()) {
 		l.advance()
 	}
 	lexeme := string(l.runes[start:l.pos])
-	l.addToken(TOKEN_URL, lexeme)
+	l.addTokenAt(TOKEN_URL, lexeme, column)
 }
 
 // scanText scans general text
 func (l *Lexer) scanText() {
-	start := l.pos
+	start, column := l.pos, l.column
 	for l.pos < len(l.runes) {
 		ch := l.current()
 		if ch == '\n' || ch == '\t' || ch == '[' || ch == ']' {
@@ -278,7 +306,7 @@ func (l *Lexer) scanText() {
 		l.advance()
 	}
 	lexeme := string(l.runes[start:l.pos])
-	l.addToken(TOKEN_TEXT, lexeme)
+	l.addTokenAt(TOKEN_TEXT, lexeme, column)
 }
 
 // Helper methods
@@ -324,12 +352,18 @@ func (l *Lexer) matchString(s string) bool {
 	return true
 }
 
+// addToken records a token that starts at the current position.
 func (l *Lexer) addToken(tokenType TokenType, lexeme string) {
+	l.addTokenAt(tokenType, lexeme, l.column)
+}
+
+// addTokenAt records a token that starts at the given column of this line.
+func (l *Lexer) addTokenAt(tokenType TokenType, lexeme string, column int) {
 	l.tokens = append(l.tokens, Token{
 		Type:   tokenType,
 		Lexeme: lexeme,
 		Line:   l.line,
-		Column: l.column - len([]rune(lexeme)),
+		Column: column,
 	})
 }
 
@@ -347,12 +381,13 @@ func (l *Lexer) Parse() *AST {
 // pass. Callers can branch on info.Status to distinguish "no record"
 // responses from real records that happen to have most fields blank.
 func (l *Lexer) ParseToWhoisInfo() *WhoisInfo {
-	status := ClassifyResponse(l.raw)
+	status, info := classify(l.raw)
 	if status != StatusOK {
 		return &WhoisInfo{Status: status}
 	}
-	ast := l.Parse()
-	info := Extract(ast)
+	if info == nil {
+		info = Extract(l.Parse())
+	}
 	if info == nil {
 		info = &WhoisInfo{}
 	}
@@ -392,22 +427,4 @@ func tokenTypeName(t TokenType) string {
 	default:
 		return "UNKNOWN"
 	}
-}
-
-// repr returns a printable representation of a string
-func repr(s string) string {
-	if s == "" {
-		return `""`
-	}
-	if s == "\n" {
-		return `"\n"`
-	}
-	if s == "\t" {
-		return `"\t"`
-	}
-	// Truncate long strings
-	if len(s) > 50 {
-		return `"` + s[:50] + `..."`
-	}
-	return `"` + s + `"`
 }

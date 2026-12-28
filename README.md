@@ -133,9 +133,9 @@ On the same WHOIS text the two parsers extract nearly the same data. This is fro
 | Expiration date | 528 | 527 |
 | Name servers | 561 | 559 |
 | Populated fields, total | 17,235 | 17,025 |
-| Average parse time per response | 0.12 ms | 0.08 ms |
+| Average parse time per response | 0.07 ms | 0.07 ms |
 
-This package fills about 1% more fields and takes about 1.5 times as long. Read the numbers with care: a populated field is not necessarily a correct one, this package's own classifier chose which responses count as records, and its parser was tuned against this sample.
+This package fills about 1% more fields, at about the same speed. Read the numbers with care: a populated field is not necessarily a correct one, this package's own classifier chose which responses count as records, and its parser was tuned against this sample.
 
 To run the comparison on your own domains, put one per line in `benchmarks/domains.txt`, then:
 

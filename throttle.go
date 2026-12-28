@@ -2,6 +2,7 @@ package whois
 
 import (
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -193,25 +194,32 @@ func IsThrottled(response string) bool {
 // also parses to actual registration data it is StatusOK. The parse only runs
 // when a phrase matched.
 func ClassifyResponse(text string) ResponseStatus {
+	status, _ := classify(text)
+	return status
+}
+
+// classify implements ClassifyResponse. If it had to parse text to decide, it
+// also returns the result so the caller need not parse again.
+func classify(text string) (ResponseStatus, *WhoisInfo) {
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
-		return StatusEmpty
+		return StatusEmpty, nil
 	}
 
 	if notice := classifyNotice(trimmed); notice != StatusOK {
-		if hasRecordData(text) {
-			return StatusOK
+		if info := Extract(NewLexer(text).Parse()); hasRegistration(info) {
+			return StatusOK, info
 		}
-		return notice
+		return notice, nil
 	}
 
 	// Strip comment lines (#, %) and whitespace; if nothing of substance
 	// remains, treat as empty.
 	if !hasNonCommentLine(trimmed) {
-		return StatusEmpty
+		return StatusEmpty, nil
 	}
 
-	return StatusOK
+	return StatusOK, nil
 }
 
 // classifyNotice returns the status signalled by the first line that matches
@@ -219,12 +227,17 @@ func ClassifyResponse(text string) ResponseStatus {
 // servers state the outcome before the terms of use, and those terms may
 // mention rate limits even on a plain not-found response.
 func classifyNotice(text string) ResponseStatus {
-	for _, line := range strings.Split(strings.ToLower(text), "\n") {
-		// Collapse whitespace so padded values ("Status:      AVAILABLE") match.
-		line = strings.Join(strings.Fields(line), " ")
+	text = foldText(text)
+	for {
+		// Jump straight to the next line containing any phrase; most records
+		// have none.
+		at := noticePhrases.index(text)
+		if at < 0 {
+			return StatusOK
+		}
+		start := strings.LastIndexByte(text[:at], '\n') + 1
+		line, rest, _ := strings.Cut(text[start:], "\n")
 		switch {
-		case line == "":
-			continue
 		case containsAny(line, throttlePhrases):
 			return StatusThrottled
 		case containsAny(line, reservedPhrases):
@@ -236,8 +249,68 @@ func classifyNotice(text string) ResponseStatus {
 		case containsAny(line, notFoundPhrases):
 			return StatusNotFound
 		}
+		text = rest
 	}
-	return StatusOK
+}
+
+// phraseSet finds the first occurrence of any of its phrases in one pass over
+// the text, by looking up each pair of bytes a phrase could start with.
+type phraseSet struct {
+	starts  [1 << 16]bool
+	phrases map[uint16][]string
+}
+
+func newPhraseSet(lists ...[]string) *phraseSet {
+	set := &phraseSet{phrases: map[uint16][]string{}}
+	for _, p := range slices.Concat(lists...) {
+		k := bytePair(p, 0)
+		set.starts[k] = true
+		set.phrases[k] = append(set.phrases[k], p)
+	}
+	return set
+}
+
+func bytePair(s string, i int) uint16 { return uint16(s[i])<<8 | uint16(s[i+1]) }
+
+func (set *phraseSet) index(text string) int {
+	for i := 0; i+1 < len(text); i++ {
+		k := bytePair(text, i)
+		if !set.starts[k] {
+			continue
+		}
+		for _, p := range set.phrases[k] {
+			if strings.HasPrefix(text[i:], p) {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// noticePhrases holds every phrase classifyNotice acts on.
+var noticePhrases = newPhraseSet(throttlePhrases, reservedPhrases, availablePhrases, availableSuffixes, notFoundPhrases)
+
+// foldText lower-cases text and collapses runs of blanks within each line, so
+// that padded values ("Status:      AVAILABLE") match.
+func foldText(text string) string {
+	text = strings.ToLower(text)
+	out := make([]byte, 0, len(text))
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; c {
+		case ' ', '\t', '\r':
+			if n := len(out); n > 0 && out[n-1] != ' ' && out[n-1] != '\n' {
+				out = append(out, ' ')
+			}
+		case '\n':
+			if n := len(out); n > 0 && out[n-1] == ' ' {
+				out = out[:n-1]
+			}
+			out = append(out, c)
+		default:
+			out = append(out, c)
+		}
+	}
+	return string(out)
 }
 
 // hasRecordData reports whether text parses to data that only a registered
