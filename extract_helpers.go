@@ -160,7 +160,7 @@ func isIPAddress(s string) bool {
 	if colons >= 2 {
 		for _, ch := range s {
 			if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') ||
-			     (ch >= 'A' && ch <= 'F') || ch == ':') {
+				(ch >= 'A' && ch <= 'F') || ch == ':') {
 				return false
 			}
 		}

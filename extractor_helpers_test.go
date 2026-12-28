@@ -54,7 +54,7 @@ func TestExtractStatusCode(t *testing.T) {
 		{"clientTransferProhibited - http://example", "clientTransferProhibited"},
 		{"OK https://icann.org/epp#ok", "OK"},
 		{"clientDeleteProhibited http://example", "clientDeleteProhibited"},
-		{"200 Active", "200"},                      // .nz: numeric prefix
+		{"200 Active", "200"}, // .nz: numeric prefix
 		{"REGISTERED, NOT DELEGATED", "registered, not delegated"}, // multi-word lowercased
 		{"NOT DELEGATED", "not delegated"},
 		{"REGISTERED", "REGISTERED"},

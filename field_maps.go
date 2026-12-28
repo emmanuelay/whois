@@ -64,42 +64,42 @@ var handleFieldMap = map[string]string{
 // somebody added a field to one and forgot the other. The base + extras
 // pattern makes drift impossible.
 var baseContactFieldMap = map[string]string{
-	"id":             "id",
-	"nic-hdl":        "id",
-	"nic-hdl-br":     "id", // .br format
-	"handle":         "id",
-	"registry id":    "id",
-	"name":           "name",
-	"personname":     "name",
-	"person":         "name", // .br format
-	"organization":   "organization",
+	"id":                "id",
+	"nic-hdl":           "id",
+	"nic-hdl-br":        "id", // .br format
+	"handle":            "id",
+	"registry id":       "id",
+	"name":              "name",
+	"personname":        "name",
+	"person":            "name", // .br format
+	"organization":      "organization",
 	"organization name": "organization", // .kz format
-	"nic handle":      "id",    // .kz format
-	"phone number":    "phone", // .kz format / .kr format
-	"fax number":      "fax",   // .kz format
-	"email address":   "email", // .kz format
-	"address":         "street", // .fr/.kr format
-	"zip code":        "postalcode", // .kr format
-	"organisation":   "organization",
-	"street":         "street",
-	"street address": "street",
-	"city":           "city",
-	"state":          "province",
-	"province":       "province",
-	"state/province": "province",
-	"postal code":    "postalcode",
-	"postalcode":     "postalcode",
-	"zip":            "postalcode",
-	"country":        "country",
-	"phone":          "phone",
-	"phone ext":      "phoneext",
-	"fax":            "fax",
-	"fax-no":         "fax",
-	"fax ext":        "faxext",
-	"email":          "email",
-	"e-mail":         "email",
-	"referral url":   "referralurl",
-	"url":            "referralurl",
+	"nic handle":        "id",           // .kz format
+	"phone number":      "phone",        // .kz format / .kr format
+	"fax number":        "fax",          // .kz format
+	"email address":     "email",        // .kz format
+	"address":           "street",       // .fr/.kr format
+	"zip code":          "postalcode",   // .kr format
+	"organisation":      "organization",
+	"street":            "street",
+	"street address":    "street",
+	"city":              "city",
+	"state":             "province",
+	"province":          "province",
+	"state/province":    "province",
+	"postal code":       "postalcode",
+	"postalcode":        "postalcode",
+	"zip":               "postalcode",
+	"country":           "country",
+	"phone":             "phone",
+	"phone ext":         "phoneext",
+	"fax":               "fax",
+	"fax-no":            "fax",
+	"fax ext":           "faxext",
+	"email":             "email",
+	"e-mail":            "email",
+	"referral url":      "referralurl",
+	"url":               "referralurl",
 }
 
 // contactPrefixedFieldMap is the base, used by classifyField when a contact
@@ -110,21 +110,21 @@ var contactPrefixedFieldMap = baseContactFieldMap
 
 // domainFieldMap maps top-level domain field keys to canonical field names.
 var domainFieldMap = map[string]string{
-	"domain name":                            "name",
-	"domain":                                 "name",
-	"domain_name":                            "name", // .nz format
-	"registry domain id":                     "id",
-	"domain id":                              "id", // .cn format
-	"roid":                                   "id", // .cn format
-	"id":                                     "id",
-	"whois server":                           "whoisserver",
-	"registrar whois server":                 "whoisserver",
-	"registry whois server":                  "whoisserver", // .ai format
-	"whois":                                  "whoisserver", // .pl format
-	"whois database responses":               "whoisserver", // .pl format
-	"status":                                 "status",
-	"domain status":                          "status",
-	"query_status":                           "status", // .nz format
+	"domain name":              "name",
+	"domain":                   "name",
+	"domain_name":              "name", // .nz format
+	"registry domain id":       "id",
+	"domain id":                "id", // .cn format
+	"roid":                     "id", // .cn format
+	"id":                       "id",
+	"whois server":             "whoisserver",
+	"registrar whois server":   "whoisserver",
+	"registry whois server":    "whoisserver", // .ai format
+	"whois":                    "whoisserver", // .pl format
+	"whois database responses": "whoisserver", // .pl format
+	"status":                   "status",
+	"domain status":            "status",
+	"query_status":             "status", // .nz format
 	// "state" used to be hard-mapped to status here for .ru/.ee, but .tk has
 	// "State: California" (a province). The disambiguation is now in
 	// classifyField, value-based.
@@ -137,14 +137,14 @@ var domainFieldMap = map[string]string{
 	"nameserver":                             "nameserver",
 	"nameservers":                            "nameserver", // .pl format
 	"nserver":                                "nameserver",
-	"ns-list":                                "nameserver", // .yt/.fr format
-	"hostname":                               "nameserver", // .dk format
-	"primary server":                         "nameserver", // .kz format
-	"secondary server":                       "nameserver", // .kz format
+	"ns-list":                                "nameserver",  // .yt/.fr format
+	"hostname":                               "nameserver",  // .dk format
+	"primary server":                         "nameserver",  // .kz format
+	"secondary server":                       "nameserver",  // .kz format
 	"domain created":                         "createddate", // .kz format
-	"host name":                              "nameserver", // .kr format
-	"dns":                                    "nameserver", // .rs format
-	"ns_name_01":                             "nameserver", // .nz format
+	"host name":                              "nameserver",  // .kr format
+	"dns":                                    "nameserver",  // .rs format
+	"ns_name_01":                             "nameserver",  // .nz format
 	"ns_name_02":                             "nameserver",
 	"ns_name_03":                             "nameserver",
 	"ns_name_04":                             "nameserver",
@@ -221,43 +221,43 @@ var domainFieldMap = map[string]string{
 // to the registrar-contact field name. Bare "registrar" is handled separately
 // in classifyField because some TLDs use it as a registry reference.
 var registrarFieldMap = map[string]string{
-	"registrar name":                 "name", // .au format
-	"sponsoring registrar":           "name", // .cn format
-	"current registar":               "name", // .kz format (sic — typo in registry output)
-	"authorized agency":              "name", // .kr format
-	"registration service provider":  "name", // .tw format
-	"registrar url":                  "url",
-	"registrar-url":                  "url", // .si format (hyphenated)
-	"registration service url":       "url", // .tw format
-	"url":                            "url", // .uk format (appears after Registrar)
-	"referral url":                   "url", // .ro format
-	"referralurl":                    "url",
-	"www":                            "url", // .fi format
-	"registrar iana id":              "id",
-	"sponsoring registrar iana id":   "id", // .cc format
-	"registrar id":                   "id",
-	"registrar abuse contact email":  "email",
-	"registrar abuse contact phone":  "phone",
-	"registrar phone":                "phone",  // .ch format
-	"registrar email":                "email",  // .ch format
-	"registrar street":               "street", // .ch format
-	"registrar street address":       "street", // .ma format (pleg.ma)
-	"registrar fax":                  "fax",    // .cx format
-	"registrar country":              "country",
-	"registrar city":                 "city",
-	"registrar postal code":          "postalcode",
-	"registrar_name":                 "name", // .nz format
-	"registrar_address1":             "street",
-	"registrar_city":                 "city",
-	"registrar_postalcode":           "postalcode",
-	"registrar_country":              "country",
-	"registrar_phone":                "phone",
-	"registrar_fax":                  "fax",
-	"registrar_email":                "email",
-	"registrar contact information":  "email", // .hk format
-	"website":                        "url",   // .fr/.wf/.yt format
-	"registrar www":                  "url",   // .pl format (.pl nazwa uses "registrar www: www.nazwa.pl")
-	"web":                            "url",   // .it format (Registrar block: "Web: https://www.register.it")
+	"registrar name":                "name", // .au format
+	"sponsoring registrar":          "name", // .cn format
+	"current registar":              "name", // .kz format (sic — typo in registry output)
+	"authorized agency":             "name", // .kr format
+	"registration service provider": "name", // .tw format
+	"registrar url":                 "url",
+	"registrar-url":                 "url", // .si format (hyphenated)
+	"registration service url":      "url", // .tw format
+	"url":                           "url", // .uk format (appears after Registrar)
+	"referral url":                  "url", // .ro format
+	"referralurl":                   "url",
+	"www":                           "url", // .fi format
+	"registrar iana id":             "id",
+	"sponsoring registrar iana id":  "id", // .cc format
+	"registrar id":                  "id",
+	"registrar abuse contact email": "email",
+	"registrar abuse contact phone": "phone",
+	"registrar phone":               "phone",  // .ch format
+	"registrar email":               "email",  // .ch format
+	"registrar street":              "street", // .ch format
+	"registrar street address":      "street", // .ma format (pleg.ma)
+	"registrar fax":                 "fax",    // .cx format
+	"registrar country":             "country",
+	"registrar city":                "city",
+	"registrar postal code":         "postalcode",
+	"registrar_name":                "name", // .nz format
+	"registrar_address1":            "street",
+	"registrar_city":                "city",
+	"registrar_postalcode":          "postalcode",
+	"registrar_country":             "country",
+	"registrar_phone":               "phone",
+	"registrar_fax":                 "fax",
+	"registrar_email":               "email",
+	"registrar contact information": "email", // .hk format
+	"website":                       "url",   // .fr/.wf/.yt format
+	"registrar www":                 "url",   // .pl format (.pl nazwa uses "registrar www: www.nazwa.pl")
+	"web":                           "url",   // .it format (Registrar block: "Web: https://www.register.it")
 }
 
 // contactUnprefixedFieldMap maps contact field keys for section-based formats
