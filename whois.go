@@ -47,6 +47,10 @@ const (
 	RoleZone       ContactRole = "zone"
 )
 
+// WhoisInfo, Domain and Contact are derived from struct.go in
+// github.com/likexian/whois-parser, Copyright Li Kexian, Apache License 2.0,
+// and have been modified. See THIRD_PARTY_NOTICES.md.
+
 // WhoisInfo storing domain whois info
 type WhoisInfo struct {
 	// Status reflects the high-level classification of the source response

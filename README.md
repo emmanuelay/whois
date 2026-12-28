@@ -90,14 +90,64 @@ Date fields are stored as the source string. RDAP dates are RFC 3339, but WHOIS 
 
 The parser groups WHOIS responses into 14 format families (ICANN-EPP, RIPE-RPSL, JPRS-Bracketed, NIC.AT, IRTLD-Block, CoCCA-EPP, NeuStar, Dotted-Key, EURid, HKIRC, Minimal, ChinaNet-CNNIC, RNIDS, TKIS) covering 80+ TLDs. See [FORMATS.md](FORMATS.md) for the full taxonomy and current edge cases.
 
+## Compared to likexian/whois
+
+[likexian/whois](https://github.com/likexian/whois) and [likexian/whois-parser](https://github.com/likexian/whois-parser) are the established Go packages for this. They are mature, and this project builds on their test data and result types.
+
+| | This package | likexian (whois 1.15.7, whois-parser 1.24.21) |
+|---|---|---|
+| Packages | One for lookup and parsing | Separate client and parser |
+| RDAP | Yes, preferred, with WHOIS fallback | No |
+| TLDs without a WHOIS server (`.info`, `.mobi`, ...) | Through RDAP | Not supported |
+| `context.Context` | Yes | No, but a configurable timeout |
+| For-sale marker (RFC 10023) | Yes | No |
+| IP address and ASN lookups | No | Yes |
+| Custom WHOIS server, proxy or dialer | No | Yes |
+| Dates | Source string only | Source string and parsed `time.Time` |
+| Premium and brand-blocked names | Not distinguished | Separate errors |
+
+**Choose likexian** if you need IP or ASN lookups, a proxy, parsed dates, or a long track record. **Choose this package** if you need RDAP, cancellation, or one call that picks the protocol.
+
+### WHOIS parsing
+
+On the same WHOIS text the two parsers extract nearly the same data. This is from 967 cached responses, of which 606 were registration records:
+
+| Records with... | This package | likexian |
+|---|---:|---:|
+| Registrar | 549 | 542 |
+| Registrant | 418 | 419 |
+| Creation date | 561 | 561 |
+| Expiration date | 528 | 527 |
+| Name servers | 561 | 559 |
+| Populated fields, total | 17,235 | 17,025 |
+| Average parse time per response | 0.12 ms | 0.08 ms |
+
+This package fills about 1% more fields and takes about 1.5 times as long. Read the numbers with care: a populated field is not necessarily a correct one, this package's own classifier chose which responses count as records, and its parser was tuned against this sample.
+
+To run the comparison on your own domains, put one per line in `benchmarks/domains.txt`, then:
+
+```sh
+cd benchmarks
+go run ./fetch
+go run ./testrunner
+```
+
 ## Tests
 
 ```sh
-go test ./...
+go test ./...         # includes a few live lookups
+go test -short ./...  # offline only
 ```
 
-Test fixtures live under `testdata/noterror/` (successful lookups) and `testdata/notfound/` (negative responses), each paired with an expected `.json` snapshot.
+### Where the test data comes from
+
+- **WHOIS fixtures** (`testdata/noterror/` and `testdata/notfound/`) come from [likexian/whois-parser](https://github.com/likexian/whois-parser), under the Apache License 2.0. The raw responses are unmodified. Twelve expected results were changed to match how this parser assigns fields.
+- **RDAP fixtures** (`testdata/rdap/`) were fetched from public RDAP servers for this project.
+
+The parser matches the expected result for 200 of the 205 registered-domain fixtures. The other five are skipped, with reasons, in `extractor_test.go`. See [testdata/README.md](testdata/README.md) for the full list of changes.
 
 ## License
 
-See repository.
+Copyright 2026 Emmanuel Ay. Licensed under the [Apache License 2.0](LICENSE).
+
+Includes material from likexian/whois-parser, under the same license; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
