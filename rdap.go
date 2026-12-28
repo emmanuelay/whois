@@ -25,7 +25,7 @@ const (
 )
 
 var (
-	// ErrNoRDAPServer — IANA lists no RDAP server for the TLD.
+	// ErrNoRDAPServer — no RDAP server is known for the suffix.
 	ErrNoRDAPServer = errors.New("whois: no rdap server for tld")
 	// ErrInvalidRDAP — the body is not an RDAP domain object.
 	ErrInvalidRDAP = errors.New("whois: invalid rdap response")
@@ -68,7 +68,7 @@ func (c *rdapClient) lookup(ctx context.Context, domain string) (*LookupResult, 
 	if err != nil {
 		return nil, err
 	}
-	bases, err := c.serversFor(ctx, tld)
+	bases, err := c.findServers(ctx, domain, tld)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +98,24 @@ func (c *rdapClient) lookup(ctx context.Context, domain string) (*LookupResult, 
 	return result, nil
 }
 
-// serversFor returns the RDAP base URLs for tld, refreshing the cached
+// findServers returns the RDAP base URLs of the registry that domain belongs
+// to: IANA's for the TLD, unless the domain is under a suffix with its own
+// registry. There is at least one if err is nil.
+func (c *rdapClient) findServers(ctx context.Context, domain, tld string) ([]string, error) {
+	if suffix, own, ok := ownRegistry(domain); ok {
+		if len(own.rdap) == 0 {
+			return nil, fmt.Errorf("%w: %q", ErrNoRDAPServer, suffix)
+		}
+		return own.rdap, nil
+	}
+	bases, err := c.serversFor(ctx, tld)
+	if unlisted := unlistedServers[tld].rdap; errors.Is(err, ErrNoRDAPServer) && len(unlisted) > 0 {
+		return unlisted, nil
+	}
+	return bases, err
+}
+
+// serversFor returns the RDAP base URLs that IANA lists for tld, refreshing the cached
 // bootstrap file when needed. An outdated copy is used if the refresh fails.
 func (c *rdapClient) serversFor(ctx context.Context, tld string) ([]string, error) {
 	select {

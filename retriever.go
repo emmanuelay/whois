@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -19,13 +20,6 @@ const (
 // maxReferralHops bounds how many referral redirects Retrieve will follow
 // before returning whatever the last server replied with.
 const maxReferralHops = 5
-
-// fallbackServers lists registries that still answer on port 43 although
-// IANA no longer publishes a whois referral for their TLD. Only consulted
-// when IANA gives no referral.
-var fallbackServers = map[string]string{
-	"uk": "whois.nic.uk",
-}
 
 // queryFormats lists servers that need more than the bare domain name to
 // return a full, parseable record.
@@ -63,23 +57,10 @@ func retrieve(ctx context.Context, domain string, query queryFunc) (string, erro
 		return "", err
 	}
 
-	// Step 1: ask IANA which whois server is authoritative for the TLD.
-	ianaResp, err := query(ctx, ianaWhoisServer, tld)
+	// Step 1: find the registry's whois server.
+	server, ianaResp, err := findWhoisServer(ctx, domain, tld, query)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", ErrIANAUnavailable, err)
-	}
-	server := parseReferral(ianaResp)
-	if server == "" {
-		server = fallbackServers[tld]
-	}
-	if server == "" {
-		// IANA answered but gave no referral. If the IANA body itself
-		// looks like a throttle, surface that — otherwise it's a real
-		// "no whois server for this TLD" answer.
-		if ClassifyResponse(ianaResp) == StatusThrottled {
-			return ianaResp, fmt.Errorf("%w: iana throttled", ErrIANAUnavailable)
-		}
-		return ianaResp, fmt.Errorf("%w: %q", ErrNoWhoisServer, tld)
+		return ianaResp, err
 	}
 
 	// Step 2: follow referrals (registry → registrar → ...) and return
@@ -125,6 +106,37 @@ func retrieve(ctx context.Context, domain string, query queryFunc) (string, erro
 	return resp, nil
 }
 
+// findWhoisServer returns the whois server of the registry that domain belongs
+// to. It asks IANA, unless the domain is under a suffix with its own registry.
+// IANA's reply is returned as well.
+func findWhoisServer(ctx context.Context, domain, tld string, query queryFunc) (server, ianaResp string, err error) {
+	if suffix, own, ok := ownRegistry(domain); ok {
+		if own.whois == "" {
+			return "", "", fmt.Errorf("%w: %q", ErrNoWhoisServer, suffix)
+		}
+		return own.whois, "", nil
+	}
+
+	ianaResp, err = query(ctx, ianaWhoisServer, tld)
+	if err != nil {
+		return "", "", fmt.Errorf("%w: %w", ErrIANAUnavailable, err)
+	}
+	server = parseReferral(ianaResp)
+	if server == "" {
+		server = unlistedServers[tld].whois
+	}
+	if server == "" {
+		// IANA answered but gave no referral. If the IANA body itself
+		// looks like a throttle, surface that — otherwise it's a real
+		// "no whois server for this TLD" answer.
+		if ClassifyResponse(ianaResp) == StatusThrottled {
+			return "", ianaResp, fmt.Errorf("%w: iana throttled", ErrIANAUnavailable)
+		}
+		return "", ianaResp, fmt.Errorf("%w: %q", ErrNoWhoisServer, tld)
+	}
+	return server, ianaResp, nil
+}
+
 // query sends domain to the whois server and returns the full response body.
 func query(ctx context.Context, server, domain string) (string, error) {
 	if format, ok := queryFormats[strings.ToLower(server)]; ok {
@@ -152,7 +164,9 @@ func queryAddr(ctx context.Context, addr, q string) (string, error) {
 		return "", netError(ctx, ErrIO, "write "+addr, err)
 	}
 	data, err := io.ReadAll(conn)
-	if err != nil {
+	// Some servers (.co.pl) reset the connection instead of closing it once
+	// they have sent their reply.
+	if err != nil && !(len(data) > 0 && errors.Is(err, syscall.ECONNRESET)) {
 		return "", netError(ctx, ErrIO, "read "+addr, err)
 	}
 	return string(data), nil

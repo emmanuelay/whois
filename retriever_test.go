@@ -121,6 +121,14 @@ func TestRetrieveReferrals(t *testing.T) {
 			map[string]string{ianaWhoisServer: referral}, "", ErrDial},
 		{"uk fallback", "example.co.uk",
 			map[string]string{ianaWhoisServer: "domain: UK\n", "whois.nic.uk": registrar}, registrar, nil},
+		{"own registry instead of the tld's", "example.za.com",
+			map[string]string{ianaWhoisServer: referral, "whois.registry.test": notFound, "whois.centralnic.com": registrar}, registrar, nil},
+		{"own registry is down", "example.za.com",
+			map[string]string{ianaWhoisServer: referral, "whois.registry.test": notFound}, "", ErrDial},
+		{"name that is also a suffix", "za.com",
+			map[string]string{ianaWhoisServer: referral, "whois.registry.test": registrar, "whois.centralnic.com": notFound}, registrar, nil},
+		{"own registry without server", "example.nhs.uk",
+			map[string]string{"whois.nic.uk": notFound}, "", ErrNoWhoisServer},
 		{"no referral or fallback", "example.test",
 			map[string]string{ianaWhoisServer: "domain: TEST\n"}, "domain: TEST\n", ErrNoWhoisServer},
 	}
@@ -151,6 +159,35 @@ func silentServer(t *testing.T) string {
 	}
 	t.Cleanup(func() { l.Close() })
 	return l.Addr().String()
+}
+
+func TestQueryKeepsReplyBeforeReset(t *testing.T) {
+	const reply = "Domain not found.\n"
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for _, body := range []string{reply, ""} {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = conn.Read(make([]byte, 100))
+			_, _ = conn.Write([]byte(body))
+			time.Sleep(50 * time.Millisecond)    // let the reply arrive first
+			_ = conn.(*net.TCPConn).SetLinger(0) // makes Close send a reset
+			conn.Close()
+		}
+	}()
+
+	if got, err := queryAddr(t.Context(), l.Addr().String(), "example.com"); got != reply || err != nil {
+		t.Errorf("got %q, %v; want the reply", got, err)
+	}
+	if _, err := queryAddr(t.Context(), l.Addr().String(), "example.com"); !errors.Is(err, ErrIO) {
+		t.Errorf("reset without a reply: error = %v, want ErrIO", err)
+	}
 }
 
 func TestQueryContext(t *testing.T) {
