@@ -38,6 +38,9 @@ const (
 	// StatusEmpty means the body has no usable content (zero length, or
 	// only whitespace / comment lines).
 	StatusEmpty
+	// StatusReserved means the server said that the name cannot be registered:
+	// it is reserved, blocked or not allowed by the registry's rules.
+	StatusReserved
 )
 
 // String returns a short lowercase name for the status, suitable for logs
@@ -56,6 +59,8 @@ func (s ResponseStatus) String() string {
 		return "redacted"
 	case StatusEmpty:
 		return "empty"
+	case StatusReserved:
+		return "reserved"
 	}
 	return "unknown"
 }
@@ -89,6 +94,10 @@ var (
 	ErrNotFound = errors.New("whois: domain not found")
 	// ErrAvailable — the body says the domain is available / free.
 	ErrAvailable = errors.New("whois: domain available")
+	// ErrReserved — the server says that the name has no record but cannot be
+	// registered: it is reserved, blocked or not allowed. Many registries do not
+	// say so and give a plain ErrNotFound instead.
+	ErrReserved = errors.New("whois: domain reserved")
 	// ErrEmptyResponse — the body is empty or contains no usable content.
 	ErrEmptyResponse = errors.New("whois: empty response")
 )
@@ -137,6 +146,9 @@ var throttlePhrases = []string{
 	"still in grace period",
 	"request denied",
 	"ip address blocked",
+	"allowed queries exceeded",      // GoDaddy Registry
+	"server too busy",               // .nl
+	"queried interval is too short", // ZDNS
 }
 
 // notFoundPhrases — substrings that indicate the server has no record for
@@ -187,12 +199,31 @@ var availableSuffixes = []string{
 	"is free",
 }
 
-// reservedPhrases — the name has no record but cannot be registered either
-// (.name). Reported as not-found; checked before availablePhrases, which
-// would otherwise match the tail of the sentence.
+// reservedPhrases — the name has no record but cannot be registered either.
+// Checked before availablePhrases, which would otherwise match the tail of
+// "not available for registration".
 var reservedPhrases = []string{
 	"not available for registration",
 	"not available for second level registration",
+	"cannot be registered",
+	"can not be registered",
+	"restricted from registration",
+	"restricted to specifically qualified registrants", // .kr
+	"reserved domain name",
+	"domain reserved",
+	"domain is reserved",
+	"name is reserved",
+	"reserved by the registry",
+	"reserved by registry",
+	"reserved by icm registry",           // .xxx
+	"reserved by dotasia",                // .asia
+	"in the reserved list",               // .cn
+	"domain you requested is prohibited", // .cn
+	"domain not available",               // .fi
+	"status: reserved",
+	"[status] reserved", // .jp
+	"[state] reserved",  // .co.jp
+	"[状態] reserved",
 }
 
 // IsThrottled reports whether a body matches a known throttle phrase.
@@ -260,7 +291,7 @@ func classifyNotice(text string) ResponseStatus {
 		case containsAny(line, throttlePhrases):
 			return StatusThrottled
 		case containsAny(line, reservedPhrases):
-			return StatusNotFound
+			return StatusReserved
 		// "Available" before "not found" because some registries say
 		// "Domain not found - is available for registration".
 		case containsAny(line, availablePhrases), hasAnySuffix(strings.TrimRight(line, ".!"), availableSuffixes):
@@ -362,6 +393,8 @@ func errorForStatus(s ResponseStatus) error {
 		return ErrAvailable
 	case StatusThrottled:
 		return ErrThrottled
+	case StatusReserved:
+		return ErrReserved
 	case StatusEmpty:
 		return ErrEmptyResponse
 	}
