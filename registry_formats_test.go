@@ -44,6 +44,45 @@ func TestRegistryFormats(t *testing.T) {
 			nameServers: []string{"ns1.example.com", "ns2.example.com"},
 		},
 		{
+			name: ".at",
+			raw: "domain:            example.at\nregistrar:         Example Registrar GmbH ( https://nic.at/registrar/1 )\n" +
+				"registrant:        EX1234567-NICAT\nnserver:           ns1.example.com\nchanged:           20251121 17:11:24\n" +
+				"registered:        20140311 16:06:03\nsource:            AT-DOM\n",
+			created: "20140311 16:06:03", updated: "20251121 17:11:24",
+			nameServers: []string{"ns1.example.com"}, registrar: "Example Registrar GmbH",
+		},
+		{
+			name: ".bo",
+			raw: "Dominio: example.bo\n\nTITULAR:\nOrganizacion: Example\n\n" +
+				"Fecha de registro: 2019-01-15\nFecha de vencimiento: 2028-01-15\n",
+			created: "2019-01-15", expires: "2028-01-15",
+		},
+		{
+			name: ".ch with values on their own line",
+			raw: "Domain name:\nexample.ch\n\nRegistrar:\nExample Registrar AG\n\nMusterstrasse 1\n\n" +
+				"First registration date:\n2021-05-18\n\nDNSSEC:N\n\nName servers:\nns1.example.com\n",
+			created: "2021-05-18", nameServers: []string{"ns1.example.com"}, registrar: "Example Registrar AG",
+		},
+		{
+			name: ".co.jp",
+			raw: "Domain Information:\na. [Domain Name]                EXAMPLE.CO.JP\np. [Name Server]                ns1.example.com\n" +
+				"[State]                         Connected (2027/03/31)\n[Registered Date]               2001/03/22\n",
+			created: "2001/03/22", expires: "2027/03/31", nameServers: []string{"ns1.example.com"},
+		},
+		{
+			name: ".ac.uk",
+			raw: "Domain:\n\texample.ac.uk\n\nRegistered For:\n\tExample University\n\nRegistered By:\n\tExample Registrar\n\n" +
+				"Servers:\n\tns1.example.com\t192.0.2.1\n\tns2.example.com\t2001:db8::1\n\nRenewal date:\n\tWednesday 26th Jul 2028\n\n" +
+				"Entry updated:\n\tSunday 26th April 2026\n\nEntry created:\n\tFriday 7th November 2003\n",
+			created: "Friday 7th November 2003", updated: "Sunday 26th April 2026", expires: "Wednesday 26th Jul 2028",
+			nameServers: []string{"ns1.example.com", "ns2.example.com"}, registrar: "Example Registrar",
+		},
+		{
+			name:    "a date field without a value does not take the next field",
+			raw:     "Domain Name: example.com\nCreation Date:\nUpdated Date: 2020-01-02\n",
+			updated: "2020-01-02",
+		},
+		{
 			name:    ".kr keeps the dots of its dates",
 			raw:     "Domain Name                 : example.kr\nRegistered Date             : 2007. 03. 02.\n",
 			created: "2007. 03. 02.",
@@ -67,6 +106,58 @@ func TestRegistryFormats(t *testing.T) {
 				t.Errorf("registrar = %+v, want %q", info.Registrar, tt.registrar)
 			}
 		})
+	}
+}
+
+func TestCzContactBlocks(t *testing.T) {
+	const raw = "domain:       example.cz\nregistrant:   HOLDER\nadmin-c:      FIRST\nadmin-c:      SECOND\nnsset:        NSS\nkeyset:       KEYS\n" +
+		"registrar:    REG-EXAMPLE\nchanged:      17.11.2020 14:25:52\n\n" +
+		"contact:      HOLDER\norg:          Example s.r.o.\nname:         Hana Holder\nregistrar:    REG-EXAMPLE\n\n" +
+		"contact:      FIRST\nname:         First Admin\nregistrar:    REG-OTHER\n\n" +
+		"contact:      SECOND\nname:         Second Admin\nregistrar:    REG-OTHER\n\n" +
+		"nsset:        NSS\nnserver:      ns1.example.com (192.0.2.1, 2001:db8::1)\ntech-c:       TECH\nregistrar:    REG-EXAMPLE\nchanged:      11.12.2024 12:23:18\n\n" +
+		"contact:      TECH\nname:         Tech Person\nregistrar:    REG-OTHER\n\n" +
+		"keyset:       KEYS\ntech-c:       KEYTECH\nregistrar:    REG-EXAMPLE\nchanged:      24.12.2026 22:14:00\n\n" +
+		"contact:      KEYTECH\nname:         Key Person\nregistrar:    REG-OTHER\n"
+
+	for range 20 { // the choice between two technical contacts must not vary
+		info := NewLexer(raw).ParseToWhoisInfo()
+		if info.Registrar == nil || *info.Registrar != (Contact{Name: "REG-EXAMPLE"}) {
+			t.Fatalf("registrar = %+v", info.Registrar)
+		}
+		for role, c := range map[string]struct {
+			got      *Contact
+			id, name string
+		}{
+			"registrant":     {info.Registrant, "HOLDER", "Hana Holder"},
+			"administrative": {info.Administrative, "FIRST", "First Admin"},
+			"technical":      {info.Technical, "TECH", "Tech Person"},
+		} {
+			if c.got == nil || c.got.ID != c.id || c.got.Name != c.name {
+				t.Fatalf("%s = %+v, want %s, %s", role, c.got, c.id, c.name)
+			}
+		}
+		if d := info.Domain; d.UpdatedDate != "17.11.2020 14:25:52" || !slices.Equal(d.NameServers, []string{"ns1.example.com"}) {
+			t.Fatalf("domain = %+v", d)
+		}
+	}
+}
+
+func TestBoContacts(t *testing.T) {
+	info := NewLexer("Dominio: example.bo\n\nTITULAR:\nOrganizacion: Example\nEmail: hostmaster en example.com\nPais: Bolivia\n\n\n" +
+		"CONTACTO TECNICO:\nNombre: Tech Person\nTelefono: 123\n\n\nFecha de registro: 2019-01-15\n").ParseToWhoisInfo()
+	if r := info.Registrant; r == nil || r.Organization != "Example" || r.Email != "hostmaster@example.com" {
+		t.Errorf("registrant = %+v", r)
+	}
+	if c := info.Technical; c == nil || c.Name != "Tech Person" || c.Phone != "123" {
+		t.Errorf("technical = %+v", c)
+	}
+}
+
+func TestUkrStatus(t *testing.T) {
+	info := NewLexer("Domain Name (PUNYCODE): xn--e1afmkfd.xn--j1amh\nRegistry Status: ok\n").ParseToWhoisInfo()
+	if d := info.Domain; d == nil || d.Domain != "xn--e1afmkfd.xn--j1amh" || !slices.Equal(d.Status, []string{"ok"}) {
+		t.Errorf("domain = %+v", d)
 	}
 }
 

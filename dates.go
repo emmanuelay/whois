@@ -41,7 +41,7 @@ func (d *Domain) ExpiresAt() (time.Time, bool) {
 // dayFirstTLDs and monthFirstTLDs list the registries known to write numeric
 // dates with slashes or hyphens and the year last. Dots always mean day first.
 var (
-	dayFirstTLDs = tldSet("bg es fr hk hm il im lu nl pm pt re sm tf ug wf yt")
+	dayFirstTLDs = tldSet("bg es fr hk hm il im lu nl pm pt re sm tf tn ug wf yt")
 	// Both registries were run by Freenom.
 	monthFirstTLDs = tldSet("cf tk")
 )
@@ -67,8 +67,8 @@ var (
 	yearFirstDate = regexp.MustCompile(`^(\d{4})[-/.] ?(\d{1,2}|[A-Za-z]{3,9})[-/.] ?(\d{1,2})\.?`)
 	// "20190523"
 	compactDate = regexp.MustCompile(`^(\d{4})(\d\d)(\d\d)`)
-	// "02-Jul-2027", "16 Jan 2027", "2nd April, 2001"
-	dayMonthNameDate = regexp.MustCompile(`^(\d{1,2})(?:st|nd|rd|th)?[-/. ]([A-Za-z]{3,9})[-/., ]{1,2}(\d{4})\b`)
+	// "02-Jul-2027", "16 Jan 2027", "2nd April, 2001", "Friday 7th Nov 2003"
+	dayMonthNameDate = regexp.MustCompile(`^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? )?(\d{1,2})(?:st|nd|rd|th)?[-/. ]([A-Za-z]{3,9})[-/., ]{1,2}(\d{4})\b`)
 	// "June 15 2026", "Tue Feb 19 2013", "Jan 2, 2006"
 	monthNameDayDate = regexp.MustCompile(`^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? )?([A-Za-z]{3,9}) (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})\b`)
 	// "Tue Feb 10 09:42:42 2004", "Tue Apr 23 14:05:00 GMT 2002"

@@ -28,12 +28,16 @@ func fillContactsFromHandles(ast *AST, info *WhoisInfo) {
 	// Collect handle references from all sections. .jp puts each contact in
 	// its own auto-classified section, so a single-section scan misses tech.
 	handleRoles := make(map[string][]string) // handle -> []role
+	var handleOrder []string                 // so that the first handle of a role wins
 	// Also track ordered (role -> last handle seen) for the .jp stub fallback,
 	// where the same role can appear multiple times and the LAST one is primary.
 	lastHandleForRole := make(map[string]string)
 	for _, section := range ast.Sections {
 		for _, node := range section.Nodes {
 			if node.FieldCategory == "handle" {
+				if _, seen := handleRoles[node.Value]; !seen {
+					handleOrder = append(handleOrder, node.Value)
+				}
 				handleRoles[node.Value] = append(handleRoles[node.Value], node.FieldName)
 				lastHandleForRole[node.FieldName] = node.Value
 			}
@@ -50,7 +54,8 @@ func fillContactsFromHandles(ast *AST, info *WhoisInfo) {
 	useHighestPriorityOnly := (tld == "at")
 
 	// Fill in contacts for each role that references a handle
-	for handle, roles := range handleRoles {
+	for _, handle := range handleOrder {
+		roles := handleRoles[handle]
 		contactData, exists := handleContacts[handle]
 		if !exists {
 			continue // already handled in the .jp stub loop above

@@ -62,6 +62,20 @@ func TestLookupFallback(t *testing.T) {
 	}
 }
 
+func TestLookupFillsInMissingName(t *testing.T) {
+	got, err := lookup(t.Context(), "xn--e1afmkfd.cl",
+		func(context.Context, string) (*LookupResult, error) { return nil, ErrNoRDAPServer },
+		func(context.Context, string) (string, error) {
+			return "Registrar name: Example Inc\nCreation date: 2002-10-22 17:48:23 CLST\nName server: ns1.example.com\n", nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := got.Info.Domain; d.Domain != "xn--e1afmkfd.cl" || d.Name != "xn--e1afmkfd" || d.Extension != "cl" {
+		t.Errorf("domain = %+v", d)
+	}
+}
+
 func TestLookupStopsWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	_, err := lookup(ctx, "example.com",

@@ -97,16 +97,15 @@ func extractRegistrar(ast *AST) *Contact {
 
 		switch node.FieldName {
 		case "name":
-			// Skip values that look like registry references (pure URLs, or
-			// .at's "Name ( https://nic.at/registrar/N )" form with a SPACE
-			// inside the parens). .kr's "Whois Corp.(http://whois.co.kr)"
-			// has no space and is the canonical name — keep it.
+			// Skip pure URLs, and drop the link to the registry's own page
+			// from .at's "Name ( https://nic.at/registrar/N )". .kr's
+			// "Whois Corp.(http://whois.co.kr)" is the canonical name.
 			lowerVal := strings.ToLower(value)
 			if strings.HasPrefix(lowerVal, "http://") || strings.HasPrefix(lowerVal, "https://") {
 				continue
 			}
-			if strings.Contains(value, "( http") {
-				continue
+			if idx := strings.Index(value, " ( http"); idx > 0 {
+				value = strings.TrimSpace(value[:idx])
 			}
 			// Only set if not already set (prefer first occurrence)
 			if contact.Name == "" {
