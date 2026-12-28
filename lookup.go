@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/idna"
@@ -17,6 +18,15 @@ const (
 	SourceRDAP  Source = "rdap"
 )
 
+// Option requests extra work from Lookup or LookupRDAP.
+type Option int
+
+const (
+	// WithForSale also checks whether the domain is advertised for sale (see
+	// LookupForSale). It costs one DNS query, made alongside the lookup.
+	WithForSale Option = iota + 1
+)
+
 // LookupResult is the outcome of a successful Lookup or LookupRDAP.
 type LookupResult struct {
 	Info   *WhoisInfo
@@ -24,6 +34,12 @@ type LookupResult struct {
 	// Raw holds the unprocessed response bodies Info was built from. RDAP
 	// lookups have two when the registrar's record was merged in.
 	Raw []string
+
+	// ForSale is set if WithForSale was given and the domain is advertised
+	// for sale. ForSaleErr is set if that check failed; the registration data
+	// is still valid then.
+	ForSale    *ForSale
+	ForSaleErr error
 }
 
 // ErrNoData — the server answered, but not with a registration record or any
@@ -38,8 +54,45 @@ var ErrNoData = errors.New("whois: no registration data in response")
 // Errors match the same sentinels as LookupRDAP and Retrieve, plus ErrNoData.
 // If both protocols fail, the error matches both causes. WHOIS is not tried
 // once ctx is done.
-func Lookup(ctx context.Context, domain string) (*LookupResult, error) {
-	return lookup(ctx, domain, LookupRDAP, Retrieve)
+func Lookup(ctx context.Context, domain string, opts ...Option) (*LookupResult, error) {
+	return applyOptions(ctx, opts,
+		func(ctx context.Context) (*LookupResult, error) {
+			return lookup(ctx, domain, defaultRDAP.lookup, Retrieve)
+		},
+		func(ctx context.Context) (*ForSale, error) { return LookupForSale(ctx, domain) })
+}
+
+// applyOptions runs registration, and forSale concurrently if opts ask for it.
+// If registration fails, the for-sale check is abandoned.
+func applyOptions(
+	ctx context.Context,
+	opts []Option,
+	registration func(context.Context) (*LookupResult, error),
+	forSale func(context.Context) (*ForSale, error),
+) (*LookupResult, error) {
+	if !slices.Contains(opts, WithForSale) {
+		return registration(ctx)
+	}
+
+	saleCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type sale struct {
+		info *ForSale
+		err  error
+	}
+	done := make(chan sale, 1) // buffered so an abandoned check can finish
+	go func() {
+		info, err := forSale(saleCtx)
+		done <- sale{info, err}
+	}()
+
+	result, err := registration(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s := <-done
+	result.ForSale, result.ForSaleErr = s.info, s.err
+	return result, nil
 }
 
 func lookup(

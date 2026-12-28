@@ -38,8 +38,10 @@ var (
 //
 // Errors use the same sentinels as Retrieve, plus ErrNoRDAPServer and
 // ErrInvalidRDAP.
-func LookupRDAP(ctx context.Context, domain string) (*LookupResult, error) {
-	return defaultRDAP.lookup(ctx, domain)
+func LookupRDAP(ctx context.Context, domain string, opts ...Option) (*LookupResult, error) {
+	return applyOptions(ctx, opts,
+		func(ctx context.Context) (*LookupResult, error) { return defaultRDAP.lookup(ctx, domain) },
+		func(ctx context.Context) (*ForSale, error) { return LookupForSale(ctx, domain) })
 }
 
 var defaultRDAP = newRDAPClient(rdapGet)

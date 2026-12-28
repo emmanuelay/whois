@@ -77,3 +77,48 @@ func TestLookupStopsWhenCancelled(t *testing.T) {
 		t.Errorf("error = %v, want context.Canceled", err)
 	}
 }
+
+func TestWithForSale(t *testing.T) {
+	registered := func(context.Context) (*LookupResult, error) {
+		return &LookupResult{Info: &WhoisInfo{}}, nil
+	}
+	sale := &ForSale{Prices: []Price{{"EUR", "500"}}}
+	onSale := func(context.Context) (*ForSale, error) { return sale, nil }
+
+	t.Run("found", func(t *testing.T) {
+		got, err := applyOptions(t.Context(), []Option{WithForSale}, registered, onSale)
+		if err != nil || got.ForSale != sale || got.ForSaleErr != nil {
+			t.Errorf("got %+v, %v", got, err)
+		}
+	})
+	t.Run("not requested", func(t *testing.T) {
+		got, err := applyOptions(t.Context(), nil, registered, func(context.Context) (*ForSale, error) {
+			t.Error("checked without WithForSale")
+			return nil, nil
+		})
+		if err != nil || got.ForSale != nil {
+			t.Errorf("got %+v, %v", got, err)
+		}
+	})
+	t.Run("check fails", func(t *testing.T) {
+		got, err := applyOptions(t.Context(), []Option{WithForSale}, registered,
+			func(context.Context) (*ForSale, error) { return nil, ErrTimeout })
+		if err != nil || got.Info == nil || !errors.Is(got.ForSaleErr, ErrTimeout) {
+			t.Errorf("got %+v, %v; want data plus ForSaleErr", got, err)
+		}
+	})
+	t.Run("lookup fails", func(t *testing.T) {
+		cancelled := make(chan struct{})
+		_, err := applyOptions(t.Context(), []Option{WithForSale},
+			func(context.Context) (*LookupResult, error) { return nil, ErrNotFound },
+			func(ctx context.Context) (*ForSale, error) {
+				<-ctx.Done() // would hang if the lookup waited for the check
+				close(cancelled)
+				return nil, ctx.Err()
+			})
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("error = %v, want ErrNotFound", err)
+		}
+		<-cancelled
+	})
+}

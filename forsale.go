@@ -39,6 +39,8 @@ type Price struct {
 // LookupForSale checks DNS for a for-sale marker on domain. It returns nil
 // and no error if there is none.
 //
+// To get this together with the registration data, pass WithForSale to Lookup.
+//
 // This is independent of registration data: the marker only exists on
 // registered domains, and says nothing about unregistered ones.
 func LookupForSale(ctx context.Context, domain string) (*ForSale, error) {

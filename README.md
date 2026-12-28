@@ -62,7 +62,18 @@ RDAP values the server marks as redacted are left blank; WHOIS placeholders are 
 
 ### Domains for sale
 
-`LookupForSale(ctx, domain)` checks DNS for the `_for-sale` marker ([RFC 10023](https://www.rfc-editor.org/info/rfc10023)) that holders can publish on a registered domain. It returns `nil` if there is none, otherwise any asking prices, URIs, texts and codes. `ParseForSale(records)` does the same for TXT records you fetched yourself.
+Holders can publish a `_for-sale` marker in DNS ([RFC 10023](https://www.rfc-editor.org/info/rfc10023)). Pass `WithForSale` to check for it during a lookup:
+
+```go
+result, err := whois.Lookup(ctx, "example.nl", whois.WithForSale)
+if err == nil && result.ForSale != nil {
+    fmt.Println(result.ForSale.Prices)
+}
+```
+
+`result.ForSale` holds any asking prices, URIs, texts and codes, or is `nil` if there is no marker. If only this check fails, the registration data is still returned and `result.ForSaleErr` says why.
+
+`LookupForSale(ctx, domain)` runs the check on its own, and `ParseForSale(records)` interprets TXT records you fetched yourself.
 
 This content is written by the domain holder: escape it before display, never open a URI without asking the user, and treat prices as indicative.
 

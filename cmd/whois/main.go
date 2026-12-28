@@ -39,8 +39,11 @@ func main() {
 	if *rdap {
 		lookup = whois.LookupRDAP
 	}
-	ctx := context.Background()
-	result, err := lookup(ctx, domain)
+	var opts []whois.Option
+	if *forSale {
+		opts = append(opts, whois.WithForSale)
+	}
+	result, err := lookup(context.Background(), domain, opts...)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
 		os.Exit(1)
@@ -54,12 +57,10 @@ func main() {
 	output := struct {
 		*whois.WhoisInfo
 		ForSale *whois.ForSale `json:"for_sale,omitempty"`
-	}{WhoisInfo: result.Info}
-	if *forSale {
-		// The registration data is still worth printing if this fails.
-		if output.ForSale, err = whois.LookupForSale(ctx, domain); err != nil {
-			fmt.Fprintf(os.Stderr, "whois: for-sale check: %v\n", err)
-		}
+	}{result.Info, result.ForSale}
+	if result.ForSaleErr != nil {
+		// The registration data is still worth printing.
+		fmt.Fprintf(os.Stderr, "whois: for-sale check: %v\n", result.ForSaleErr)
 	}
 	out, err := json.MarshalIndent(output, "", "  ")
 	if err != nil {
