@@ -25,7 +25,7 @@ type rdapReply struct {
 }
 
 const (
-	testBootstrap    = `{"services":[[["info"],["https://bad.test/","https://registry.test/rdap/"]],[["xn--p1ai"],["https://idn.test"]]]}`
+	testBootstrap    = `{"services":[[["info"],["https://bad.test/","https://registry.test/rdap/"]]]}`
 	githubRegistry   = "https://registry.test/rdap/domain/github.info"
 	githubRegistrar  = "https://rdap.godaddy.com/v1/domain/github.info"
 	missingInfoURL   = "https://registry.test/rdap/domain/missing.info"
@@ -113,25 +113,26 @@ func TestLookupRDAPErrors(t *testing.T) {
 		rdapBootstrapURL: {200, []byte(testBootstrap)},
 		missingInfoURL:   {404, rdapFixture(t, "notfound.json")},
 		throttledInfoURL: {429, nil},
-		"https://registry.test/rdap/domain/html.info": {200, []byte("<html>")},
-		"https://idn.test/domain/xn--j1ay.xn--p1ai":   {404, nil},
+		"https://registry.test/rdap/domain/html.info":     {200, []byte("<html>")},
+		"https://registry.test/rdap/domain/xn--j1ay.info": {404, nil},
 	})
 	for domain, want := range map[string]error{
 		"":             ErrInvalidDomain,
 		"nodot":        ErrInvalidDomain,
-		"example.aq":   ErrNoRDAPServer,
+		"example.gr":   ErrNoRDAPServer,
+		"example.test": ErrNoRDAPServer,
 		"missing.info": ErrNotFound,
 		"busy.info":    ErrThrottled,
 		"html.info":    ErrInvalidRDAP,
 		"down.info":    ErrDial,
-		"кц.рф":        ErrNotFound, // proves the query is sent in punycode
+		"кц.info":      ErrNotFound, // proves the query is sent in punycode
 	} {
 		if _, err := c.lookup(t.Context(), domain); !errors.Is(err, want) {
 			t.Errorf("%q: error = %v, want %v", domain, err, want)
 		}
 	}
-	if _, err := fakeRDAP(nil).lookup(t.Context(), "github.info"); !errors.Is(err, ErrIANAUnavailable) {
-		t.Errorf("bootstrap down: error = %v, want ErrIANAUnavailable", err)
+	if _, err := fakeRDAP(nil).lookup(t.Context(), "example.test"); !errors.Is(err, ErrIANAUnavailable) {
+		t.Errorf("unknown tld, bootstrap down: error = %v, want ErrIANAUnavailable", err)
 	}
 }
 

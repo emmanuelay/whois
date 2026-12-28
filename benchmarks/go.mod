@@ -5,6 +5,7 @@ go 1.26.0
 require (
 	github.com/emmanuelay/whois v0.0.0
 	github.com/likexian/whois-parser v1.24.21
+	github.com/zonedb/zonedb v1.0.5380
 )
 
 require (

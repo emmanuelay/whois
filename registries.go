@@ -8,9 +8,16 @@ type registry struct {
 	rdap  []string // base URLs
 }
 
+// The tables below are written by hand. They complete servers.txt, which is
+// generated from IANA's data, and are not touched by its generator.
+
 // unlistedServers holds servers that work although IANA does not list them for
 // the TLD. They are used only where IANA names none.
 var unlistedServers = map[string]registry{
+	"cd": {whois: "whois.nic.cd"},
+	"ga": {whois: "whois.nic.ga", rdap: []string{"https://rdap.nic.ga/"}},
+	"kw": {whois: "whois.nic.kw"},
+	"sl": {whois: "whois.nic.sl"},
 	"uk": {whois: "whois.nic.uk"},
 
 	// whois.nic.ch and whois.nic.li refuse many clients, so RDAP matters here.

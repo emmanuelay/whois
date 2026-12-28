@@ -26,34 +26,6 @@ func TestOwnRegistry(t *testing.T) {
 	}
 }
 
-func TestLookupRDAPRegistries(t *testing.T) {
-	record := rdapReply{200, []byte(`{"objectClassName":"domain","ldhName":"x","status":["active"]}`)}
-	notFound := rdapReply{404, nil}
-	c := fakeRDAP(map[string]rdapReply{
-		rdapBootstrapURL:                                               {200, []byte(`{"services":[[["com","io","uk"],["https://iana.test/"]]]}`)},
-		"https://iana.test/domain/za.com":                              record,
-		"https://iana.test/domain/example.za.com":                      notFound,
-		"https://rdap.centralnic.com/za.com/domain/example.za.com":     record,
-		"https://rdap.nic.ch/domain/example.ch":                        record,
-		"https://iana.test/domain/example.io":                          record,
-		"https://rdap.identitydigital.services/rdap/domain/example.io": notFound,
-		"https://iana.test/domain/example.nhs.uk":                      notFound,
-	})
-	for domain, want := range map[string]error{
-		"za.com":         nil,
-		"example.za.com": nil,
-		"example.ch":     nil, // missing from IANA's list
-		"example.io":     nil, // IANA's server wins if there is one
-		"example.nhs.uk": ErrNoRDAPServer,
-		"example.co.ca":  ErrNoRDAPServer,
-		"example.gr":     ErrNoRDAPServer,
-	} {
-		if _, err := c.lookup(t.Context(), domain); !errors.Is(err, want) {
-			t.Errorf("%s: error = %v, want %v", domain, err, want)
-		}
-	}
-}
-
 // Every server must know a name that exists, and must not know one that does
 // not.
 func TestRegistriesLive(t *testing.T) {
@@ -62,6 +34,7 @@ func TestRegistriesLive(t *testing.T) {
 	}
 	t.Parallel()
 	registered := map[string]string{
+		"cd": "nic.cd", "ga": "google.ga", "kw": "google.com.kw", "sl": "google.com.sl",
 		"uk": "bbc.co.uk", "ch": "switch.ch", "li": "nic.li", "de": "denic.de",
 		"ac": "nic.ac", "ag": "nic.ag", "bz": "nic.bz", "io": "nic.io", "lc": "nic.lc",
 		"me": "nic.me", "mn": "nic.mn", "sh": "nic.sh", "vc": "nic.vc",

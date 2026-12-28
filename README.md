@@ -50,7 +50,7 @@ func main() {
 
 `Lookup` picks the protocol for you: RDAP first, falling back to WHOIS when the TLD has no RDAP server, the server is unreachable or throttling, or its reply holds no data. `result.Source` says which one answered and `result.Raw` holds the unprocessed bodies.
 
-IANA is asked which server is responsible for a TLD. [`registries.go`](registries.go) adds what IANA doesn't say: servers it leaves out, such as RDAP for `.ch` and `.io`, and suffixes run by another registry than their TLD. So `example.za.com` is looked up at CentralNic, and `za.com` itself at `.com`'s registry.
+The servers come from a list generated from IANA's data and embedded in the package, so a lookup normally goes straight to the registry. [`registries.go`](registries.go) adds what IANA doesn't say: servers it leaves out, such as RDAP for `.ch` and `.io`, and suffixes run by another registry than their TLD. So `example.za.com` is looked up at CentralNic, and `za.com` itself at `.com`'s registry.
 
 Cancel or bound a lookup through its context. An expired deadline matches both `ErrTimeout` and `context.DeadlineExceeded`. A lookup contacts several servers in turn, each with its own 10-second limits, so set a deadline if you need to cap the total.
 
@@ -61,6 +61,42 @@ Lower-level entry points:
 - `Retrieve(ctx, domain)` — raw WHOIS text only, no RDAP fallback. Parse it with `NewLexer(resp).ParseToWhoisInfo()`.
 
 RDAP values the server marks as redacted are left blank; WHOIS placeholders are kept as sent.
+
+### Which server a registry uses
+
+`Servers` tells where a registry answers, from a list embedded in the package. It needs no network access, so it can also be used to validate a suffix, or to set up rate limits per server before a search:
+
+```go
+info, err := whois.Servers("co.uk")
+// info.WhoisServer: "whois.nic.uk"
+// info.RDAPURLs:    ["https://rdap.nominet.uk/uk/"]
+```
+
+**Pass a suffix, not a domain name.** `za.com` is both: `Servers("za.com")` returns the registry of names like `example.za.com`, which knows nothing about `za.com` itself. That name is registered under `com`. To find the server for a domain, cut off its first label: `strings.Cut(domain, ".")`.
+
+- `ErrUnknownSuffix` — not a suffix, such as `google.com` or `github.io`.
+- `ErrNoServers` — a valid suffix without a known WHOIS or RDAP server, such as `gr`.
+
+Valid suffixes are the TLDs on IANA's list, the ICANN section of the [Public Suffix List](https://publicsuffix.org/), and the suffixes in [`registries.go`](registries.go).
+
+#### How old data is handled
+
+The list ages with the version of this package you use. `Lookup`, `LookupRDAP` and `Retrieve` use it first, and ask IANA over the network when:
+
+- the TLD is missing from the list, or
+- the listed server can't be reached, and IANA names a different one. This is not done for suffixes that aren't run by their TLD's registry, since IANA would name the wrong server.
+
+They do not notice when a TLD that had no server gets one, or when an old server keeps answering after the registry has moved. `Servers` itself never asks IANA. Update this package to get newer data.
+
+#### Updating the list
+
+```sh
+go generate   # writes servers.txt
+```
+
+This asks IANA about each of the 1,400+ TLDs, one per second or slower, and takes up to an hour. Answers are saved in your user cache directory for 24 hours, so an interrupted run can be started again and continues where it stopped. It writes nothing if IANA throttles, if any query fails, or if more than 3% of the TLDs lost a server. If such a loss is real, run `go run ./internal/genservers -allow-loss`.
+
+Then run `go test ./...`, which also tests every exception against the live servers.
 
 ### Domains for sale
 

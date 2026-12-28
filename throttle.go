@@ -67,13 +67,12 @@ var (
 	// ErrInvalidDomain — the input string is not a syntactically valid
 	// domain (empty, no dot, trailing dot, etc).
 	ErrInvalidDomain = errors.New("whois: invalid domain")
-	// ErrNoWhoisServer — no whois server is known for the suffix; usually
-	// because IANA returned no referral for the TLD, so we
-	// don't know who to ask. May be transient if IANA itself was
-	// throttling at the time of the lookup.
+	// ErrNoWhoisServer — no whois server is known for the suffix, so we
+	// don't know who to ask.
 	ErrNoWhoisServer = errors.New("whois: no whois server for tld")
 	// ErrIANAUnavailable — the IANA root lookup itself failed (network
-	// error, reset, timeout). Distinct from ErrNoWhoisServer, which means
+	// error, reset, timeout). It is only made if the embedded data has no
+	// usable server. Distinct from ErrNoWhoisServer, which means
 	// IANA answered but with no referral.
 	ErrIANAUnavailable = errors.New("whois: iana lookup failed")
 	// ErrDial — TCP dial to a whois server failed (refused, no route,

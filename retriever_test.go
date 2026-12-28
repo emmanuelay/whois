@@ -119,8 +119,12 @@ func TestRetrieveReferrals(t *testing.T) {
 			map[string]string{ianaWhoisServer: referral, "whois.registry.test": ""}, "", ErrEmptyResponse},
 		{"registry unreachable", "example.com",
 			map[string]string{ianaWhoisServer: referral}, "", ErrDial},
-		{"uk fallback", "example.co.uk",
-			map[string]string{ianaWhoisServer: "domain: UK\n", "whois.nic.uk": registrar}, registrar, nil},
+		{"server that IANA does not list", "example.co.uk",
+			map[string]string{"whois.nic.uk": registrar}, registrar, nil},
+		{"embedded server first", "example.com",
+			map[string]string{ianaWhoisServer: referral, "whois.verisign-grs.com": registrar, "whois.registry.test": "wrong server\n"}, registrar, nil},
+		{"known suffix without server", "example.gr",
+			map[string]string{ianaWhoisServer: referral, "whois.registry.test": registry}, "", ErrNoWhoisServer},
 		{"own registry instead of the tld's", "example.za.com",
 			map[string]string{ianaWhoisServer: referral, "whois.registry.test": notFound, "whois.centralnic.com": registrar}, registrar, nil},
 		{"own registry is down", "example.za.com",
@@ -216,17 +220,14 @@ func TestQueryContext(t *testing.T) {
 func TestRetrieveSendsPunycode(t *testing.T) {
 	const record = "domain: XN--J1AY.XN--P1AI\ncreated: 2009-11-25T08:15:46Z\n"
 	var asked []string
-	_, err := retrieve(t.Context(), "КЦ.рф", func(_ context.Context, server, q string) (string, error) {
+	_, err := retrieve(t.Context(), "КЦ.рф", func(_ context.Context, _, q string) (string, error) {
 		asked = append(asked, q)
-		if server == ianaWhoisServer {
-			return "whois: whois.registry.test\n", nil
-		}
 		return record, nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(asked, " "); got != "xn--p1ai xn--j1ay.xn--p1ai" {
+	if got := strings.Join(asked, " "); got != "xn--j1ay.xn--p1ai" {
 		t.Errorf("queries = %q, want punycode", got)
 	}
 }

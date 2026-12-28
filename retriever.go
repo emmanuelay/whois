@@ -45,6 +45,10 @@ type queryFunc func(ctx context.Context, server, domain string) (string, error)
 // is returned alongside the matching sentinel so callers can still
 // inspect or log the raw text.
 //
+// The registry's server comes from the data that Servers uses. IANA is asked
+// over the network if that lacks the TLD, or if the server can't be reached
+// and may have moved.
+//
 // Cancelling ctx aborts the lookup. Independently of ctx, each server gets at
 // most 10 seconds to connect and 10 to answer.
 func Retrieve(ctx context.Context, domain string) (string, error) {
@@ -57,11 +61,21 @@ func retrieve(ctx context.Context, domain string, query queryFunc) (string, erro
 		return "", err
 	}
 
-	// Step 1: find the registry's whois server.
-	server, ianaResp, err := findWhoisServer(ctx, domain, tld, query)
-	if err != nil {
-		return ianaResp, err
+	// Step 1: find the registry's server, in the embedded data or, if that
+	// lacks the TLD, at IANA.
+	reg, known := registryOf(domain)
+	server := reg.whois
+	if !known {
+		var ianaResp string
+		if server, ianaResp, err = askIANA(ctx, tld, query); err != nil {
+			return ianaResp, err
+		}
+	} else if server == "" {
+		return "", fmt.Errorf("%w: %q", ErrNoWhoisServer, reg.suffix)
 	}
+	// The embedded data may be outdated, so IANA gets asked if that server
+	// can't be reached.
+	mayHaveMoved := known && !reg.own
 
 	// Step 2: follow referrals (registry → registrar → ...) and return
 	// the deepest usable response.
@@ -78,6 +92,14 @@ func retrieve(ctx context.Context, domain string, query queryFunc) (string, erro
 			if resp != "" {
 				// Keep the last successful response and stop following.
 				break
+			}
+			if mayHaveMoved && isUnreachable(err) && ctx.Err() == nil {
+				mayHaveMoved = false
+				current, _, ianaErr := askIANA(ctx, tld, query)
+				if ianaErr == nil && !strings.EqualFold(current, server) {
+					server = current
+					continue
+				}
 			}
 			return "", err
 		}
@@ -106,35 +128,22 @@ func retrieve(ctx context.Context, domain string, query queryFunc) (string, erro
 	return resp, nil
 }
 
-// findWhoisServer returns the whois server of the registry that domain belongs
-// to. It asks IANA, unless the domain is under a suffix with its own registry.
-// IANA's reply is returned as well.
-func findWhoisServer(ctx context.Context, domain, tld string, query queryFunc) (server, ianaResp string, err error) {
-	if suffix, own, ok := ownRegistry(domain); ok {
-		if own.whois == "" {
-			return "", "", fmt.Errorf("%w: %q", ErrNoWhoisServer, suffix)
-		}
-		return own.whois, "", nil
-	}
-
-	ianaResp, err = query(ctx, ianaWhoisServer, tld)
+// askIANA asks IANA which whois server is authoritative for tld. It also
+// returns IANA's reply.
+func askIANA(ctx context.Context, tld string, query queryFunc) (server, resp string, err error) {
+	resp, err = query(ctx, ianaWhoisServer, tld)
 	if err != nil {
 		return "", "", fmt.Errorf("%w: %w", ErrIANAUnavailable, err)
 	}
-	server = parseReferral(ianaResp)
-	if server == "" {
-		server = unlistedServers[tld].whois
+	if server = parseReferral(resp); server != "" {
+		return server, resp, nil
 	}
-	if server == "" {
-		// IANA answered but gave no referral. If the IANA body itself
-		// looks like a throttle, surface that — otherwise it's a real
-		// "no whois server for this TLD" answer.
-		if ClassifyResponse(ianaResp) == StatusThrottled {
-			return "", ianaResp, fmt.Errorf("%w: iana throttled", ErrIANAUnavailable)
-		}
-		return "", ianaResp, fmt.Errorf("%w: %q", ErrNoWhoisServer, tld)
+	// If the body itself looks like a throttle, surface that — otherwise it's
+	// a real "no whois server for this TLD" answer.
+	if ClassifyResponse(resp) == StatusThrottled {
+		return "", resp, fmt.Errorf("%w: iana throttled", ErrIANAUnavailable)
 	}
-	return server, ianaResp, nil
+	return "", resp, fmt.Errorf("%w: %q", ErrNoWhoisServer, tld)
 }
 
 // query sends domain to the whois server and returns the full response body.

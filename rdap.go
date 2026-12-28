@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -35,6 +36,9 @@ var (
 // the registry links to the registrar's own RDAP record, merges that in: the
 // registry is authoritative for domain data, the registrar for contacts. A
 // failing registrar server is ignored.
+//
+// Servers are found as Retrieve does it: in embedded data first, and at IANA if
+// that is lacking or outdated.
 //
 // Errors use the same sentinels as Retrieve, plus ErrNoRDAPServer and
 // ErrInvalidRDAP.
@@ -68,17 +72,25 @@ func (c *rdapClient) lookup(ctx context.Context, domain string) (*LookupResult, 
 	if err != nil {
 		return nil, err
 	}
-	bases, err := c.findServers(ctx, domain, tld)
-	if err != nil {
-		return nil, err
+	reg, known := registryOf(domain)
+	bases := reg.rdap
+	if !known {
+		if bases, err = c.serversFor(ctx, tld); err != nil {
+			return nil, err
+		}
+	} else if len(bases) == 0 {
+		return nil, fmt.Errorf("%w: %q", ErrNoRDAPServer, reg.suffix)
 	}
 
-	var resp *rdapDomain
-	var body []byte
-	for _, base := range bases {
-		resp, body, err = c.fetchDomain(ctx, strings.TrimSuffix(base, "/")+"/domain/"+url.PathEscape(domain))
-		if err == nil || errors.Is(err, ErrNotFound) || ctx.Err() != nil {
-			break
+	resp, body, err := c.queryRegistry(ctx, bases, domain)
+	if known && !reg.own && isUnreachable(err) && ctx.Err() == nil {
+		// The embedded data may be outdated. Try any servers that it lacks.
+		current, ianaErr := c.serversFor(ctx, tld)
+		if ctx.Err() != nil {
+			return nil, ianaErr
+		}
+		if added := newURLs(bases, current); len(added) > 0 {
+			resp, body, err = c.queryRegistry(ctx, added, domain)
 		}
 	}
 	if err != nil {
@@ -98,24 +110,32 @@ func (c *rdapClient) lookup(ctx context.Context, domain string) (*LookupResult, 
 	return result, nil
 }
 
-// findServers returns the RDAP base URLs of the registry that domain belongs
-// to: IANA's for the TLD, unless the domain is under a suffix with its own
-// registry. There is at least one if err is nil.
-func (c *rdapClient) findServers(ctx context.Context, domain, tld string) ([]string, error) {
-	if suffix, own, ok := ownRegistry(domain); ok {
-		if len(own.rdap) == 0 {
-			return nil, fmt.Errorf("%w: %q", ErrNoRDAPServer, suffix)
+// queryRegistry asks the servers at bases, in order, until one of them gives a
+// definitive answer. There must be at least one.
+func (c *rdapClient) queryRegistry(ctx context.Context, bases []string, domain string) (resp *rdapDomain, body []byte, err error) {
+	for _, base := range bases {
+		resp, body, err = c.fetchDomain(ctx, strings.TrimSuffix(base, "/")+"/domain/"+url.PathEscape(domain))
+		if err == nil || errors.Is(err, ErrNotFound) || ctx.Err() != nil {
+			break
 		}
-		return own.rdap, nil
 	}
-	bases, err := c.serversFor(ctx, tld)
-	if unlisted := unlistedServers[tld].rdap; errors.Is(err, ErrNoRDAPServer) && len(unlisted) > 0 {
-		return unlisted, nil
-	}
-	return bases, err
+	return resp, body, err
 }
 
-// serversFor returns the RDAP base URLs that IANA lists for tld, refreshing the cached
+// newURLs returns the URLs in current that are not in old.
+func newURLs(old, current []string) []string {
+	var added []string
+	for _, u := range current {
+		if !slices.ContainsFunc(old, func(o string) bool {
+			return strings.EqualFold(strings.TrimSuffix(o, "/"), strings.TrimSuffix(u, "/"))
+		}) {
+			added = append(added, u)
+		}
+	}
+	return added
+}
+
+// serversFor asks IANA for the RDAP base URLs for tld, refreshing the cached
 // bootstrap file when needed. An outdated copy is used if the refresh fails.
 func (c *rdapClient) serversFor(ctx context.Context, tld string) ([]string, error) {
 	select {
