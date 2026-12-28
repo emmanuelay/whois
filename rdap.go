@@ -1,0 +1,247 @@
+package whois
+
+// rdap.go: RDAP (RFC 9082/9083) lookups. RDAP is the JSON-over-HTTPS
+// successor to WHOIS; several registries (.info, .mobi, .pro, ...) no longer
+// run a port-43 server at all. Responses are mapped onto the same WhoisInfo
+// the WHOIS parser produces.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/net/idna"
+)
+
+const (
+	rdapBootstrapURL = "https://data.iana.org/rdap/dns.json"
+	// rdapBootstrapTTL matches the max-age IANA serves the file with.
+	rdapBootstrapTTL = 24 * time.Hour
+	rdapMaxBody      = 4 << 20
+)
+
+var (
+	// ErrNoRDAPServer — IANA lists no RDAP server for the TLD.
+	ErrNoRDAPServer = errors.New("whois: no rdap server for tld")
+	// ErrInvalidRDAP — the body is not an RDAP domain object.
+	ErrInvalidRDAP = errors.New("whois: invalid rdap response")
+)
+
+// LookupRDAP looks up domain over RDAP only. It queries the registry and, if
+// the registry links to the registrar's own RDAP record, merges that in: the
+// registry is authoritative for domain data, the registrar for contacts. A
+// failing registrar server is ignored.
+//
+// Errors use the same sentinels as Retrieve, plus ErrNoRDAPServer and
+// ErrInvalidRDAP.
+func LookupRDAP(domain string) (*LookupResult, error) {
+	return defaultRDAP.lookup(domain)
+}
+
+var defaultRDAP = &rdapClient{get: rdapGet}
+
+// rdapClient performs lookups and caches the IANA bootstrap file.
+type rdapClient struct {
+	get func(url string) (status int, body []byte, err error)
+
+	mu      sync.Mutex
+	servers map[string][]string // TLD → base URLs
+	fetched time.Time
+}
+
+func (c *rdapClient) lookup(domain string) (*LookupResult, error) {
+	domain, tld, err := normalizeDomain(domain)
+	if err != nil {
+		return nil, err
+	}
+	ascii, err := idna.ToASCII(domain)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %q: %v", ErrInvalidDomain, domain, err)
+	}
+	if tld, err = idna.ToASCII(tld); err != nil {
+		return nil, fmt.Errorf("%w: %q: %v", ErrInvalidDomain, domain, err)
+	}
+	bases, err := c.serversFor(tld)
+	if err != nil {
+		return nil, err
+	}
+
+	var resp *rdapDomain
+	var body []byte
+	for _, base := range bases {
+		resp, body, err = c.fetchDomain(strings.TrimSuffix(base, "/") + "/domain/" + url.PathEscape(ascii))
+		if err == nil || errors.Is(err, ErrNotFound) {
+			break
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	result := &LookupResult{Info: resp.toWhoisInfo(), Source: SourceRDAP, Raw: []string{string(body)}}
+	if link := resp.registrarLink(); link != "" {
+		// Best effort. The name check guards against a server answering
+		// with some other domain's record.
+		reg, regBody, err := c.fetchDomain(link)
+		if err == nil && strings.EqualFold(strings.TrimSuffix(reg.LDHName, "."), ascii) {
+			mergeRegistrarInfo(result.Info, reg.toWhoisInfo())
+			result.Raw = append(result.Raw, string(regBody))
+		}
+	}
+	return result, nil
+}
+
+// serversFor returns the RDAP base URLs for tld, refreshing the cached
+// bootstrap file when needed. An outdated copy is used if the refresh fails.
+func (c *rdapClient) serversFor(tld string) ([]string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.servers == nil || time.Since(c.fetched) > rdapBootstrapTTL {
+		servers, err := c.fetchBootstrap()
+		if err == nil {
+			c.servers, c.fetched = servers, time.Now()
+		} else if c.servers == nil {
+			return nil, fmt.Errorf("%w: rdap bootstrap: %w", ErrIANAUnavailable, err)
+		}
+	}
+	if bases := c.servers[tld]; len(bases) > 0 {
+		return bases, nil
+	}
+	return nil, fmt.Errorf("%w: %q", ErrNoRDAPServer, tld)
+}
+
+func (c *rdapClient) fetchBootstrap() (map[string][]string, error) {
+	status, body, err := c.get(rdapBootstrapURL)
+	if err != nil {
+		return nil, err
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("%w: http status %d", ErrIO, status)
+	}
+	// Each service is a pair: [[tld, ...], [baseURL, ...]].
+	var file struct {
+		Services [][][]string `json:"services"`
+	}
+	if err := json.Unmarshal(body, &file); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrIO, err)
+	}
+	servers := map[string][]string{}
+	for _, s := range file.Services {
+		if len(s) < 2 {
+			continue
+		}
+		for _, tld := range s[0] {
+			servers[strings.ToLower(tld)] = s[1]
+		}
+	}
+	if len(servers) == 0 {
+		return nil, fmt.Errorf("%w: empty rdap bootstrap file", ErrIO)
+	}
+	return servers, nil
+}
+
+func (c *rdapClient) fetchDomain(u string) (*rdapDomain, []byte, error) {
+	status, body, err := c.get(u)
+	if err != nil {
+		return nil, nil, err
+	}
+	switch status {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return nil, nil, ErrNotFound
+	case http.StatusTooManyRequests:
+		return nil, nil, fmt.Errorf("%w: %s", ErrThrottled, u)
+	default:
+		return nil, nil, fmt.Errorf("%w: %s: http status %d", ErrIO, u, status)
+	}
+	d, err := decodeRDAP(body)
+	return d, body, err
+}
+
+var rdapHTTPClient = &http.Client{Timeout: defaultTimeout}
+
+func rdapGet(u string) (int, []byte, error) {
+	req, err := http.NewRequest(http.MethodGet, u, nil)
+	if err != nil {
+		return 0, nil, fmt.Errorf("%w: %v", ErrDial, err)
+	}
+	req.Header.Set("Accept", "application/rdap+json, application/json")
+	resp, err := rdapHTTPClient.Do(req)
+	if err != nil {
+		if isTimeout(err) {
+			return 0, nil, fmt.Errorf("%w: %v", ErrTimeout, err)
+		}
+		return 0, nil, fmt.Errorf("%w: %v", ErrDial, err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, rdapMaxBody))
+	if err != nil {
+		if isTimeout(err) {
+			return 0, nil, fmt.Errorf("%w: read %s: %v", ErrTimeout, u, err)
+		}
+		return 0, nil, fmt.Errorf("%w: read %s: %v", ErrIO, u, err)
+	}
+	return resp.StatusCode, body, nil
+}
+
+// mergeRegistrarInfo folds the registrar's record into the registry's.
+func mergeRegistrarInfo(registry, registrar *WhoisInfo) {
+	d, r := registry.Domain, registrar.Domain
+	fillString(&d.ID, r.ID)
+	fillString(&d.WhoisServer, r.WhoisServer)
+	fillString(&d.CreatedDate, r.CreatedDate)
+	fillString(&d.UpdatedDate, r.UpdatedDate)
+	fillString(&d.ExpirationDate, r.ExpirationDate)
+	if len(d.Status) == 0 {
+		d.Status = r.Status
+	}
+	if len(d.NameServers) == 0 {
+		d.NameServers = r.NameServers
+	}
+
+	registry.Registrar = mergeContact(registry.Registrar, registrar.Registrar)
+	registry.Registrant = mergeContact(registrar.Registrant, registry.Registrant)
+	registry.Administrative = mergeContact(registrar.Administrative, registry.Administrative)
+	registry.Technical = mergeContact(registrar.Technical, registry.Technical)
+	registry.Billing = mergeContact(registrar.Billing, registry.Billing)
+}
+
+// mergeContact returns primary with its blank fields filled from secondary.
+func mergeContact(primary, secondary *Contact) *Contact {
+	if primary == nil {
+		return secondary
+	}
+	if secondary == nil {
+		return primary
+	}
+	fillString(&primary.ID, secondary.ID)
+	fillString(&primary.Name, secondary.Name)
+	fillString(&primary.Organization, secondary.Organization)
+	fillString(&primary.Street, secondary.Street)
+	fillString(&primary.City, secondary.City)
+	fillString(&primary.Province, secondary.Province)
+	fillString(&primary.PostalCode, secondary.PostalCode)
+	fillString(&primary.Country, secondary.Country)
+	// An extension only makes sense with the number it came with.
+	if primary.Phone == "" {
+		primary.Phone, primary.PhoneExt = secondary.Phone, secondary.PhoneExt
+	}
+	if primary.Fax == "" {
+		primary.Fax, primary.FaxExt = secondary.Fax, secondary.FaxExt
+	}
+	fillString(&primary.Email, secondary.Email)
+	fillString(&primary.ReferralURL, secondary.ReferralURL)
+	return primary
+}
+
+func fillString(dst *string, src string) {
+	if *dst == "" {
+		*dst = src
+	}
+}

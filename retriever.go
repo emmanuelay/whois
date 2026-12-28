@@ -47,17 +47,12 @@ func Retrieve(domain string) (string, error) {
 }
 
 func retrieve(domain string, query queryFunc) (string, error) {
-	domain = strings.TrimSpace(strings.ToLower(domain))
-	if domain == "" {
-		return "", fmt.Errorf("%w: empty", ErrInvalidDomain)
-	}
-	idx := strings.LastIndex(domain, ".")
-	if idx <= 0 || idx == len(domain)-1 {
-		return "", fmt.Errorf("%w: %q", ErrInvalidDomain, domain)
+	domain, tld, err := normalizeDomain(domain)
+	if err != nil {
+		return "", err
 	}
 
 	// Step 1: ask IANA which whois server is authoritative for the TLD.
-	tld := domain[idx+1:]
 	ianaResp, err := query(ianaWhoisServer, tld)
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrIANAUnavailable, err)

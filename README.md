@@ -1,6 +1,6 @@
 # whois
 
-A Go library and CLI for retrieving and parsing WHOIS responses across a wide range of TLDs.
+A Go library and CLI for retrieving and parsing WHOIS responses across a wide range of TLDs, with RDAP support for registries that have dropped WHOIS (`.info`, `.mobi`, `.pro`, ...).
 
 ## Install
 
@@ -19,6 +19,7 @@ go install github.com/emmanuelay/whois/cmd/whois@latest
 ```sh
 whois example.com
 whois -raw example.com    # also print the raw response on stderr
+whois -rdap example.com   # skip WHOIS and use RDAP only
 ```
 
 Output is JSON containing `domain`, `registrar`, `registrant`, `administrative`, `technical`, and `billing` sections (fields populated where available).
@@ -36,15 +37,24 @@ import (
 )
 
 func main() {
-    resp, err := whois.Retrieve("example.com")
+    result, err := whois.Lookup("example.com")
     if err != nil {
         panic(err)
     }
-    info := whois.NewLexer(resp).ParseToWhoisInfo()
-    out, _ := json.MarshalIndent(info, "", "  ")
+    out, _ := json.MarshalIndent(result.Info, "", "  ")
     fmt.Println(string(out))
 }
 ```
+
+`Lookup` asks WHOIS first and falls back to RDAP when the TLD has no WHOIS server, or the server is unreachable or throttling. `result.Source` says which one answered and `result.Raw` holds the unprocessed bodies.
+
+Lower-level entry points:
+
+- `LookupRDAP(domain)` — RDAP only. Merges the registry's record with the registrar's, when linked.
+- `ParseRDAP(body)` — parse an RDAP domain response you already have.
+- `Retrieve(domain)` — raw WHOIS text only, no RDAP fallback. Parse it with `NewLexer(resp).ParseToWhoisInfo()`.
+
+RDAP values the server marks as redacted are left blank; WHOIS placeholders are kept as sent.
 
 `WhoisInfo` exposes:
 

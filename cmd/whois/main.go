@@ -1,10 +1,11 @@
-// Command whois retrieves and parses WHOIS data for a domain, printing the
-// result as JSON to stdout.
+// Command whois retrieves and parses registration data for a domain, printing
+// the result as JSON to stdout. It uses WHOIS, falling back to RDAP.
 //
 // Usage:
 //
 //	whois example.com
-//	whois -raw example.com      # also print the raw whois response on stderr
+//	whois -raw example.com      # also print the raw response on stderr
+//	whois -rdap example.com     # skip WHOIS and use RDAP only
 package main
 
 import (
@@ -17,9 +18,10 @@ import (
 )
 
 func main() {
-	raw := flag.Bool("raw", false, "also print the raw whois response on stderr")
+	raw := flag.Bool("raw", false, "also print the raw response on stderr")
+	rdap := flag.Bool("rdap", false, "skip WHOIS and use RDAP only")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: %s [-raw] <domain>\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "Usage: %s [-raw] [-rdap] <domain>\n", os.Args[0])
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -30,17 +32,22 @@ func main() {
 	}
 	domain := flag.Arg(0)
 
-	resp, err := whois.Retrieve(domain)
+	lookup := whois.Lookup
+	if *rdap {
+		lookup = whois.LookupRDAP
+	}
+	result, err := lookup(domain)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "whois: %v\n", err)
+		fmt.Fprintf(os.Stderr, "%v\n", err)
 		os.Exit(1)
 	}
 	if *raw {
-		fmt.Fprintln(os.Stderr, resp)
+		for _, body := range result.Raw {
+			fmt.Fprintln(os.Stderr, body)
+		}
 	}
 
-	info := whois.NewLexer(resp).ParseToWhoisInfo()
-	out, err := json.MarshalIndent(info, "", "  ")
+	out, err := json.MarshalIndent(result.Info, "", "  ")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "whois: encode json: %v\n", err)
 		os.Exit(1)
