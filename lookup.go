@@ -18,10 +18,12 @@ const (
 	SourceRDAP  Source = "rdap"
 )
 
-// Option changes how a lookup is made. Pass WithForSale or WithProxy.
+// Option changes how a lookup is made. Pass WithForSale, WithProxy or
+// WithServer.
 type Option struct {
 	forSale bool
 	proxy   *string
+	server  *string
 }
 
 // WithForSale also checks whether the domain is advertised for sale (see
@@ -55,9 +57,15 @@ var ErrNoData = errors.New("whois: no registration data in response")
 // Errors match the same sentinels as LookupRDAP and Retrieve, plus ErrNoData.
 // If both protocols fail, the error matches both causes. WHOIS is not tried
 // once ctx is done.
+//
+// WithServer changes this: only the given WHOIS server is asked.
 func Lookup(ctx context.Context, domain string, opts ...Option) (*LookupResult, error) {
 	return applyOptions(ctx, opts,
 		func(ctx context.Context) (*LookupResult, error) {
+			if server, ok := serverOption(opts); ok {
+				return lookupWHOIS(ctx, domain,
+					func(ctx context.Context, domain string) (string, error) { return Retrieve(ctx, domain, server) })
+			}
 			return lookup(ctx, domain, defaultRDAP.lookup,
 				func(ctx context.Context, domain string) (string, error) { return Retrieve(ctx, domain) })
 		},
@@ -130,22 +138,31 @@ func lookup(
 		return nil, rdapErr
 	}
 
-	resp, whoisErr := retrieve(ctx, domain)
-	if whoisErr == nil {
-		info := NewLexer(resp).ParseToWhoisInfo()
-		if hasUsableData(info) {
-			// .cl does not repeat the name in its reply.
-			if info.Domain != nil && info.Domain.Domain == "" {
-				info.Domain.setName(domain)
-			}
-			return &LookupResult{Info: info, Source: SourceWHOIS, Raw: []string{resp}}, nil
-		}
-		whoisErr = ErrNoData
-	}
-	if isDefinitive(whoisErr) {
-		return nil, whoisErr
+	result, whoisErr := lookupWHOIS(ctx, domain, retrieve)
+	if whoisErr == nil || isDefinitive(whoisErr) {
+		return result, whoisErr
 	}
 	return nil, fmt.Errorf("%w; %w", rdapErr, whoisErr)
+}
+
+func lookupWHOIS(
+	ctx context.Context,
+	domain string,
+	retrieve func(context.Context, string) (string, error),
+) (*LookupResult, error) {
+	resp, err := retrieve(ctx, domain)
+	if err != nil {
+		return nil, err
+	}
+	info := NewLexer(resp).ParseToWhoisInfo()
+	if !hasUsableData(info) {
+		return nil, ErrNoData
+	}
+	// .cl does not repeat the name in its reply.
+	if info.Domain != nil && info.Domain.Domain == "" {
+		info.Domain.setName(domain)
+	}
+	return &LookupResult{Info: info, Source: SourceWHOIS, Raw: []string{resp}}, nil
 }
 
 // isDefinitive reports whether asking over another protocol is pointless.
