@@ -131,8 +131,9 @@ var throttlePhrases = []string{
 // the queried name. These are *explicit* not-found markers, distinct from
 // "available for registration" notices, which use availablePhrases.
 var notFoundPhrases = []string{
-	"no match for",
+	"no match",
 	"not found",
+	"no found",
 	"no data found",
 	"no entries found",
 	"no object found",
@@ -141,6 +142,10 @@ var notFoundPhrases = []string{
 	"nothing found",
 	"no information",
 	"no such domain",
+	"not been registered",
+	"is not registered",
+	"not known in",
+	"returned 0 objects",
 	"status: free",
 	"domain status: free",
 }
@@ -148,11 +153,26 @@ var notFoundPhrases = []string{
 // availablePhrases — substrings that indicate the queried name is free
 // for registration (some ccTLDs use this phrasing instead of "not found").
 var availablePhrases = []string{
-	"is available",
-	"is free",
 	"status: available",
+	"status: 220 available",
 	"available for registration",
 	"available for purchase",
+}
+
+// availableSuffixes — like availablePhrases, but only matched at the end of a
+// line ("example.nl is free"). Mid-sentence they are ordinary legal prose
+// ("WHOIS data is available for lawful purposes").
+var availableSuffixes = []string{
+	"is available",
+	"is free",
+}
+
+// reservedPhrases — the name has no record but cannot be registered either
+// (.name). Reported as not-found; checked before availablePhrases, which
+// would otherwise match the tail of the sentence.
+var reservedPhrases = []string{
+	"not available for registration",
+	"not available for second level registration",
 }
 
 // IsThrottled reports whether a body matches a known throttle phrase.
@@ -166,34 +186,23 @@ func IsThrottled(response string) bool {
 }
 
 // ClassifyResponse inspects a raw whois response body and returns the
-// best-matching ResponseStatus. The check order matters: throttle phrases
-// take precedence over not-found phrases (a throttled response may
-// happen to contain "not found" inside its disclaimer text), and empty /
-// near-empty bodies are detected last so a body that *only* says
-// "rate limit exceeded" still classifies as throttled rather than empty.
+// best-matching ResponseStatus.
+//
+// Real records often carry legal text that mentions rate limits or
+// availability, so a phrase match alone is not proof of a notice: if the body
+// also parses to actual registration data it is StatusOK. The parse only runs
+// when a phrase matched.
 func ClassifyResponse(text string) ResponseStatus {
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return StatusEmpty
 	}
 
-	lower := strings.ToLower(trimmed)
-
-	// Throttle takes priority — some throttle bodies are short and might
-	// otherwise look like "not found" or "empty".
-	if containsAny(lower, throttlePhrases) {
-		return StatusThrottled
-	}
-
-	// "Available" before "not found" because some registries say
-	// "Domain not found - is available for registration" and we want to
-	// classify those as available rather than not-found.
-	if containsAny(lower, availablePhrases) {
-		return StatusAvailable
-	}
-
-	if containsAny(lower, notFoundPhrases) {
-		return StatusNotFound
+	if notice := classifyNotice(trimmed); notice != StatusOK {
+		if hasRecordData(text) {
+			return StatusOK
+		}
+		return notice
 	}
 
 	// Strip comment lines (#, %) and whitespace; if nothing of substance
@@ -203,6 +212,47 @@ func ClassifyResponse(text string) ResponseStatus {
 	}
 
 	return StatusOK
+}
+
+// classifyNotice returns the status signalled by the first line that matches
+// a known phrase, or StatusOK if none does. The first match wins because
+// servers state the outcome before the terms of use, and those terms may
+// mention rate limits even on a plain not-found response.
+func classifyNotice(text string) ResponseStatus {
+	for _, line := range strings.Split(strings.ToLower(text), "\n") {
+		// Collapse whitespace so padded values ("Status:      AVAILABLE") match.
+		line = strings.Join(strings.Fields(line), " ")
+		switch {
+		case line == "":
+			continue
+		case containsAny(line, throttlePhrases):
+			return StatusThrottled
+		case containsAny(line, reservedPhrases):
+			return StatusNotFound
+		// "Available" before "not found" because some registries say
+		// "Domain not found - is available for registration".
+		case containsAny(line, availablePhrases), hasAnySuffix(strings.TrimRight(line, ".!"), availableSuffixes):
+			return StatusAvailable
+		case containsAny(line, notFoundPhrases):
+			return StatusNotFound
+		}
+	}
+	return StatusOK
+}
+
+// hasRecordData reports whether text parses to data that only a registered
+// domain has. The domain name and status are deliberately ignored: not-found
+// responses echo the name and use status lines such as "Status: free".
+func hasRecordData(text string) bool {
+	info := Extract(NewLexer(text).Parse())
+	if info == nil {
+		return false
+	}
+	if d := info.Domain; d != nil &&
+		(len(d.NameServers) > 0 || d.CreatedDate != "" || d.ExpirationDate != "") {
+		return true
+	}
+	return info.Registrar != nil && (info.Registrar.Name != "" || info.Registrar.ID != "")
 }
 
 // errorForStatus maps a non-OK ResponseStatus to its sentinel error.
@@ -224,6 +274,15 @@ func errorForStatus(s ResponseStatus) error {
 func containsAny(lower string, phrases []string) bool {
 	for _, p := range phrases {
 		if strings.Contains(lower, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAnySuffix(line string, suffixes []string) bool {
+	for _, s := range suffixes {
+		if strings.HasSuffix(line, s) {
 			return true
 		}
 	}
