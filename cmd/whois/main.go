@@ -7,6 +7,7 @@
 //	whois -raw example.com      # also print the raw response on stderr
 //	whois -rdap example.com     # skip WHOIS and use RDAP only
 //	whois -for-sale example.com # also check DNS for a for-sale marker
+//	whois -proxy socks5://127.0.0.1:1080 example.com
 package main
 
 import (
@@ -23,8 +24,9 @@ func main() {
 	raw := flag.Bool("raw", false, "also print the raw response on stderr")
 	rdap := flag.Bool("rdap", false, "skip WHOIS and use RDAP only")
 	forSale := flag.Bool("for-sale", false, "also check DNS for a for-sale marker (RFC 10023)")
+	proxy := flag.String("proxy", "", "send the lookup through a proxy: socks5://, http:// or https://[user:password@]host[:port]")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: %s [-raw] [-rdap] [-for-sale] <domain>\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "Usage: %s [-raw] [-rdap] [-for-sale] [-proxy url] <domain>\n", os.Args[0])
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -42,6 +44,9 @@ func main() {
 	var opts []whois.Option
 	if *forSale {
 		opts = append(opts, whois.WithForSale)
+	}
+	if *proxy != "" {
+		opts = append(opts, whois.WithProxy(*proxy))
 	}
 	result, err := lookup(context.Background(), domain, opts...)
 	if err != nil {
