@@ -170,6 +170,14 @@ func classifyField(key string, value string) (category FieldCategory, fieldName 
 		}
 	}
 
+	if prefix, rest, ok := strings.Cut(lower, "-"); ok {
+		if role, ok := hyphenatedContactPrefixes[prefix]; ok {
+			if fieldName, ok := lookupField(contactPrefixedFieldMap, rest); ok {
+				return CategoryContact, fieldName, role
+			}
+		}
+	}
+
 	// First, check for contact type prefixes and strip them.
 	// IMPORTANT: longer prefixes first to avoid partial matches
 	// (e.g., "registrant contact " before "registrant ").
@@ -187,6 +195,7 @@ func classifyField(key string, value string) (category FieldCategory, fieldName 
 		{"registry admin ", RoleAdmin},
 		{"registry tech ", RoleTech},
 		{"registry billing ", RoleBilling},
+		{"administrative ", RoleAdmin}, // older .asia format
 		{"technical ", RoleTech},
 		{"registrant ", RoleRegistrant},
 		{"admin ", RoleAdmin},
@@ -213,7 +222,7 @@ func classifyField(key string, value string) (category FieldCategory, fieldName 
 
 	// If we detected a contact prefix, skip domain/registrar and go straight to contact fields.
 	if contactType != "" {
-		if fieldName, ok := contactPrefixedFieldMap[lower]; ok {
+		if fieldName, ok := lookupField(contactPrefixedFieldMap, lower); ok {
 			return "contact", fieldName, contactType
 		}
 		// .hk format has section headers like "Registrant Contact Information:" with empty values.
@@ -271,7 +280,7 @@ func classifyField(key string, value string) (category FieldCategory, fieldName 
 	}
 
 	// Registrar fields — see registrarFieldMap in field_maps.go.
-	if fieldName, ok := registrarFieldMap[lower]; ok {
+	if fieldName, ok := lookupRegistrarField(lower); ok {
 		return "registrar", fieldName, ""
 	}
 

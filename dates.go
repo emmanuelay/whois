@@ -76,7 +76,7 @@ var (
 	// "31.8.2026", "03-04-2020", "12/18/2001"
 	yearLastDate = regexp.MustCompile(`^(\d{1,2})([-/.]) ?(\d{1,2})[-/.] ?(\d{4})\b`)
 
-	clockTime  = regexp.MustCompile(`^(?:-?T|,? )(\d{1,2}):(\d\d)(?::(\d\d)(?:\.(\d{1,9})\d*)?)?(?: ?([AaPp])[Mm]\b)?`)
+	clockTime  = regexp.MustCompile(`^(?:-?T|,? (?:at )?)(\d{1,2}):(\d\d)(?::(\d\d)(?:\.(\d{1,9})\d*)?)?(?: ?([AaPp])[Mm]\b)?`)
 	zoneOffset = regexp.MustCompile(`^ ?\(?(?:UTC|GMT)?([+-])(\d{1,2})(?::?(\d\d))?\b`)
 	zoneName   = regexp.MustCompile(`^ ?\(?([A-Z]{1,5})\b`)
 )

@@ -1,6 +1,7 @@
 package whois
 
 import (
+	"regexp"
 	"strings"
 )
 
@@ -130,6 +131,14 @@ func (p *Parser) finishSection() {
 	}
 }
 
+var (
+	// registeredOnDate matches "Registered on 30th April 2003 at 00:00:00.000"
+	// (.gg), whose first colon is part of the time.
+	registeredOnDate = regexp.MustCompile(`(?i)^registered on \d`)
+	// domainLine matches "Domain EXAMPLE.KG (ACTIVE)", or without the status.
+	domainLine = regexp.MustCompile(`^Domain ([\w-]+(?:\.[\w-]+)+)(?: \((\w+)\))?$`)
+)
+
 // parseLine parses tokens for a single line
 func (p *Parser) parseLine() {
 	// Skip newlines at the beginning
@@ -161,7 +170,8 @@ func (p *Parser) parseLine() {
 			idx++
 		}
 		if idx < len(p.tokens) && p.tokens[idx].Type == TOKEN_TEXT &&
-			strings.HasPrefix(strings.ToLower(p.tokens[idx].Lexeme), "record ") {
+			(strings.HasPrefix(strings.ToLower(p.tokens[idx].Lexeme), "record ") ||
+				registeredOnDate.MatchString(p.tokens[idx].Lexeme)) {
 			saved := p.current
 			// skip whitespace so parseKeyValueWithoutColon sees the text first
 			if p.peek().Type == TOKEN_WHITESPACE {
@@ -607,6 +617,7 @@ func (p *Parser) parseColonFormat() bool {
 
 	// Check if this is a section header (but not .edu format headers which were handled above)
 	if shouldSkipSectionHeader(key) {
+		p.lastHeaderKey = "" // or the lines below would continue the block above
 		p.consumeUntilNewline()
 		return true
 	}
@@ -1053,17 +1064,28 @@ func (p *Parser) parseKeyValueWithoutColon() bool {
 	}{
 		{"record expires on", "Record expires on"},
 		{"record created on", "Record created on"},
+		{"record last updated on", "Record last updated on"}, // .kg format
+		{"registered on", "Registered on"},                   // .gg format
 		{"domain record activated", "Domain record activated"},
 		{"domain record last updated", "Domain record last updated"},
 		{"domain expires", "Domain expires"},
 		{"registered", "Registered"},
 	}
 
+	if m := domainLine.FindStringSubmatch(lineText); m != nil {
+		p.addNode("KeyValue", "Domain", m[1])
+		if m[2] != "" {
+			p.addNode("KeyValue", "Status", m[2])
+		}
+		p.consumeUntilNewline()
+		return true
+	}
+
 	lowerLine := strings.ToLower(lineText)
 	for _, pattern := range knownPatterns {
 		if strings.HasPrefix(lowerLine, pattern.prefix) {
 			// Extract the value (everything after the prefix)
-			value := strings.TrimSpace(lineText[len(pattern.prefix):])
+			value := strings.TrimSpace(strings.TrimPrefix(lineText[len(pattern.prefix):], ":"))
 			if value != "" {
 				p.addNode("KeyValue", pattern.key, value)
 				p.consumeUntilNewline()
@@ -1424,11 +1446,12 @@ func isMultiLineHeader(key string) bool {
 		"name servers",
 		"name server",
 		"nameservers",
-		"name servers information", // .hk format
-		"name server information",  // .bg format
-		"domain servers",           // .tr format
-		"servers",                  // .ac.uk format
-		"domain nameservers",       // .nl format
+		"name servers information",         // .hk format
+		"name server information",          // .bg format
+		"domain servers",                   // .tr format
+		"name servers in the listed order", // .kg format
+		"servers",                          // .ac.uk format
+		"domain nameservers",               // .nl format
 		"domain servers in listed order",
 		"postal address", // .jp format
 		"domain status",  // .kz format (multi-line status block; cleared on blank line)

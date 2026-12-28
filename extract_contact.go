@@ -131,6 +131,10 @@ func fillContactsFromHandles(ast *AST, info *WhoisInfo) {
 		}
 		stub := &Contact{ID: handle}
 		switch role {
+		case "registrant": // .si format
+			if info.Registrant == nil || isEmptyContact(info.Registrant) {
+				info.Registrant = stub
+			}
 		case "admin":
 			if info.Administrative == nil || isEmptyContact(info.Administrative) {
 				info.Administrative = stub

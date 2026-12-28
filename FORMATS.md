@@ -84,7 +84,6 @@ Visual signature: "Registry Domain ID:", "Registry Registrant ID:", "Registry Ad
 **TLDs:** cx, hm, gg, je, as.
 
 **Failing fixtures:**
-- **Next-line value + status phrase:** gg_google.gg — edge case combining next-line value layout with "X Prohibited by Y" status strings that need first-word extraction.
 
 *Previously failing, now fixed:* `.cx` (explicit "fax:" override added).
 
@@ -209,7 +208,7 @@ Visual signature: "Domain name: GOOGLE.TK is Active", blank line, "Owner contact
 | JPRS-Bracketed | JP + IDN | All | 0 | ✓ IDNA fixed |
 | NIC.AT-Handle | 1 (AT) | All | 0 | ✓ Stable |
 | IRTLD-Block | 3 (in, ir, kz) | All | 0 | `.mo` removed |
-| CoCCA-EPP | 5 | 4 | 1 | `.gg` next-line value edge case |
+| CoCCA-EPP | 5 | All | 0 | ✓ `.gg` fixed |
 | NeuStar | TW-based | All | 0 | ✓ DateInTime over-population fixed |
 | Dotted-Key (KR) | 1 (KR) | All | 0 | ✓ Stable |
 | EURid-Limited | 1 (EU) | All | 0 | ✓ Placeholder filter added |
@@ -225,9 +224,8 @@ Visual signature: "Domain name: GOOGLE.TK is Active", blank line, "Owner contact
 
 2. **Shared formats = shared code paths:** Collapsing RIPE RPSL variants (se, dk, nl, at, ch, de, fr, br, ru, etc.) into one parser saves 19x the maintenance burden compared to per-TLD heuristics.
 
-3. **Only 5 failing fixtures remain** (down from 14+):
+3. **Only 4 failing fixtures remain** (down from 14+):
    - **2 RIPE-RPSL Italian:** `it_git.it`, `it_google.it` — `.it` indented `(Section\n  Field:)` block parser needed (single root cause)
-   - **1 CoCCA-EPP:** `gg_google.gg` — next-line value layout + status-phrase first-word extraction
    - **1 HKIRC:** `hk_ibm.hk` — multi-line address continuation, paren-hint stripping, "." family-name filter
    - **1 RNIDS:** `rs_google.rs` — literal `id: "-"` fixture quirk (not a parser bug)
 
@@ -241,4 +239,4 @@ Visual signature: "Domain name: GOOGLE.TK is Active", blank line, "Owner contact
 
 ---
 
-This taxonomy is the foundation for collapsing per-TLD branches into format-family parsers, each with a family-specific quirk handler. Recommended next sprint: tackle the two `.it` files together (same root cause), then `.gg` and `.hk` edge cases.
+This taxonomy is the foundation for collapsing per-TLD branches into format-family parsers, each with a family-specific quirk handler. Recommended next sprint: tackle the two `.it` files together (same root cause), then the `.hk` edge case.

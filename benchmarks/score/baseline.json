@@ -72,23 +72,23 @@
     "total": 5
   },
   "weppos: created date": {
-    "ok": 153,
+    "ok": 154,
     "total": 165
   },
   "weppos: created date as time": {
-    "ok": 153,
+    "ok": 155,
     "total": 165
   },
   "weppos: expiration date": {
-    "ok": 139,
+    "ok": 140,
     "total": 150
   },
   "weppos: expiration date as time": {
-    "ok": 143,
+    "ok": 144,
     "total": 150
   },
   "weppos: name servers": {
-    "ok": 163,
+    "ok": 164,
     "total": 178
   },
   "weppos: not found": {
@@ -96,11 +96,11 @@
     "total": 183
   },
   "weppos: registered": {
-    "ok": 223,
+    "ok": 225,
     "total": 247
   },
   "weppos: registrar": {
-    "ok": 69,
+    "ok": 70,
     "total": 92
   },
   "weppos: reserved": {

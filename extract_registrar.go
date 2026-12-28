@@ -6,8 +6,13 @@ package whois
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
+
+// nameWithURL matches a name followed by its website in parentheses. The space
+// is required: .kr's "Whois Corp.(http://whois.co.kr)" is a name.
+var nameWithURL = regexp.MustCompile(`^(.+?) \((https?://[^)\s]+)\)$`)
 
 // extractRegistrar extracts registrar information from the AST
 func extractRegistrar(ast *AST) *Contact {
@@ -112,7 +117,8 @@ func extractRegistrar(ast *AST) *Contact {
 				contact.Name = value
 			}
 		case "id":
-			if contact.ID == "" {
+			// Older CentralNic records also give the registry's own ID, first.
+			if contact.ID == "" || strings.Contains(strings.ToLower(node.Key), "iana id") {
 				contact.ID = value
 			}
 		case "url":
@@ -174,6 +180,10 @@ func extractRegistrar(ast *AST) *Contact {
 			if contact.PostalCode == "" {
 				contact.PostalCode = value
 			}
+		case "province":
+			if contact.Province == "" {
+				contact.Province = value
+			}
 		case "country":
 			if contact.Country == "" {
 				contact.Country = value
@@ -181,6 +191,14 @@ func extractRegistrar(ast *AST) *Contact {
 		case "fax":
 			// Explicit Fax key always wins over the auto-promoted phone above.
 			contact.Fax = value
+		}
+	}
+
+	// .gg: "Example Inc. (http://www.example.com)"
+	if m := nameWithURL.FindStringSubmatch(contact.Name); m != nil {
+		contact.Name = m[1]
+		if contact.ReferralURL == "" {
+			contact.ReferralURL = m[2]
 		}
 	}
 
