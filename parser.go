@@ -135,6 +135,9 @@ var (
 	// registeredOnDate matches "Registered on 30th April 2003 at 00:00:00.000"
 	// (.gg), whose first colon is part of the time.
 	registeredOnDate = regexp.MustCompile(`(?i)^registered on \d`)
+	// columnLine matches a hyphenated or underscored key and its value,
+	// separated by at least two spaces.
+	columnLine = regexp.MustCompile(`^([A-Za-z]+[-_][A-Za-z-]+)  +([^\s:].*)$`)
 	// domainLine matches "Domain EXAMPLE.KG (ACTIVE)", or without the status.
 	domainLine = regexp.MustCompile(`^Domain ([\w-]+(?:\.[\w-]+)+)(?: \((\w+)\))?$`)
 )
@@ -286,6 +289,14 @@ func (p *Parser) parseLine() {
 			}
 		}
 		break // single-pass loop unless Case 2 explicitly continues
+	}
+
+	// Older .sk: "Domain-name         example.sk"
+	if m := columnLine.FindStringSubmatch(p.peekLineText()); m != nil && isKnownFieldKey(m[1]) {
+		p.collectLineText() // addNode takes the line number from the last token read
+		p.addNode("KeyValue", m[1], m[2])
+		p.consumeUntilNewline()
+		return
 	}
 
 	// Check for colon format: "Key: Value"
@@ -530,6 +541,10 @@ func (p *Parser) parseColonFormat() bool {
 	key = strings.TrimSpace(key)
 	key = strings.TrimRight(key, ".")
 
+	if p.parseSpanishBlock(strings.ToLower(key)) {
+		return true
+	}
+
 	// For .hk format, field names can have explanatory text in parentheses
 	// e.g., "Company English Name (It should be the same as...): VALUE"
 	// Truncate at the opening parenthesis to get just the field name
@@ -727,6 +742,104 @@ func (p *Parser) parseColonFormat() bool {
 	return true
 }
 
+// spanishContacts maps the headings of .uy and older .ve contacts to the prefix
+// of the equivalent English keys.
+var spanishContacts = map[string]string{
+	"titular":                 "Registrant ",
+	"contacto administrativo": "Admin ",
+	"contacto tecnico":        "Tech ",
+	"contacto de cobranza":    "Billing ",
+}
+
+var (
+	// "Jane Doe  (jd1-adnic)		jane@example.com"
+	spanishContactName = regexp.MustCompile(`^(.*?)\s*\(([\w.-]+)\)\s*(\S+@\S+)?$`)
+	// "1-650-2530000 (FAX) 1-650-6188571"
+	spanishContactPhone = regexp.MustCompile(`^(\+?\d[\d x-]*?)(?:\s*\(FAX\)\s*(.*))?$`)
+	// "Merida, Merida  VE"
+	spanishContactPlace = regexp.MustCompile(`^(.+?)(?:, (.+?))?  ([A-Z]{2})$`)
+)
+
+// parseSpanishBlock handles the headings of .uy and older .ve whose values
+// have no keys. It is called after the colon, and consumes nothing if it
+// reports false. A contact reads:
+//
+//	Contacto Tecnico:
+//	   Jane Doe  (jd1-adnic)		jane@example.com
+//	   Example Ltd
+//	   1 Main St
+//	   Merida, Merida  VE
+//	   1-650-2530000 (FAX) 1-650-6188571
+func (p *Parser) parseSpanishBlock(heading string) bool {
+	prefix, isContact := spanishContacts[heading]
+	isServers := heading == "servidor(es) de nombres de dominio"
+	if !isContact && !isServers || p.peekLineText() != "" {
+		return false
+	}
+	saved := p.current
+	p.consumeUntilNewline()
+
+	if isServers {
+		for !p.isAtEnd() && (p.peek().Type == TOKEN_NEWLINE || p.peek().Type == TOKEN_SECTION_BREAK) {
+			p.advance()
+		}
+		for {
+			host, ok := strings.CutPrefix(p.peekLineText(), "- ")
+			if !ok {
+				return true
+			}
+			p.addNode("KeyValue", "Name Server", host)
+			p.consumeUntilNewline()
+		}
+	}
+
+	name := spanishContactName.FindStringSubmatch(p.peekLineText())
+	if name == nil {
+		p.current = saved // an empty contact, or .bo, which has the same headings
+		return false
+	}
+	p.addNode("KeyValue", prefix+"Name", strings.Join(strings.Fields(name[1]), " "))
+	p.addNode("KeyValue", prefix+"ID", name[2])
+	p.addNode("KeyValue", prefix+"Email", name[3])
+	p.consumeUntilNewline()
+
+	var lines []string
+	for line := p.peekLineText(); line != ""; line = p.peekLineText() {
+		p.consumeUntilNewline()
+		if m := spanishContactPhone.FindStringSubmatch(line); m != nil {
+			p.addNode("KeyValue", prefix+"Phone", m[1])
+			p.addNode("KeyValue", prefix+"Fax", m[2])
+			break
+		}
+		if strings.HasPrefix(line, "NOT AVAILABLE") {
+			lines = append(lines, "")
+			continue
+		}
+		lines = append(lines, line)
+	}
+
+	// The last line is the place. Of the others, the first is the organization
+	// if there are at least two.
+	if n := len(lines); n > 0 {
+		if m := spanishContactPlace.FindStringSubmatch(lines[n-1]); m != nil {
+			p.addNode("KeyValue", prefix+"City", m[1])
+			p.addNode("KeyValue", prefix+"State", m[2])
+			p.addNode("KeyValue", prefix+"Country", m[3])
+			lines = lines[:n-1]
+		} else if lines[n-1] == "" {
+			lines = lines[:n-1]
+		}
+	}
+	if len(lines) > 1 {
+		p.addNode("KeyValue", prefix+"Organization", lines[0])
+		lines = lines[1:]
+	}
+	for _, line := range lines {
+		p.addNode("KeyValue", prefix+"Street", line)
+	}
+	return true
+}
+
 // parseValueOnNextLine handles a key whose value is alone on the next line, if
 // the value has the form the key calls for:
 //
@@ -754,12 +867,13 @@ func (p *Parser) parseValueOnNextLine(key string) bool {
 		switch {
 		case category == CategoryDomain && strings.HasSuffix(field, "date"):
 			_, fits = parseDate(value, "")
-		case lowerKey == "domain":
+		case lowerKey == "domain", lowerKey == "domain name":
 			fits = looksLikeHostname(strings.ToLower(value))
 		case lowerKey == "registered for", lowerKey == "registered by":
 			fits = indented
 		}
 		if fits {
+			p.lastHeaderKey = ""
 			p.addNode("KeyValue", key, value)
 			p.consumeUntilNewline()
 			return true
@@ -1085,7 +1199,7 @@ func (p *Parser) parseKeyValueWithoutColon() bool {
 	for _, pattern := range knownPatterns {
 		if strings.HasPrefix(lowerLine, pattern.prefix) {
 			// Extract the value (everything after the prefix)
-			value := strings.TrimSpace(strings.TrimPrefix(lineText[len(pattern.prefix):], ":"))
+			value := strings.TrimSpace(strings.TrimLeft(lineText[len(pattern.prefix):], ".: "))
 			if value != "" {
 				p.addNode("KeyValue", pattern.key, value)
 				p.consumeUntilNewline()
@@ -1150,6 +1264,14 @@ func (p *Parser) collectLineText() string {
 		p.advance()
 	}
 	return strings.TrimSpace(strings.Join(result, ""))
+}
+
+// peekLineText returns the rest of the line without consuming it.
+func (p *Parser) peekLineText() string {
+	saved := p.current
+	text := p.collectLineText()
+	p.current = saved
+	return text
 }
 
 func (p *Parser) consumeUntilNewline() {

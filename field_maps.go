@@ -96,6 +96,7 @@ var baseContactFieldMap = map[string]string{
 	"country/economy":   "country",    // older .asia format
 	"facsimile number":  "fax",        // older .us/.co format
 	"pid":               "id",         // .kg format
+	"telephone":         "phone",      // older .sk format
 	"country":           "country",
 	"phone":             "phone",
 	"phone ext":         "phoneext",
@@ -120,6 +121,8 @@ var domainFieldMap = map[string]string{
 	"domain":                   "name",
 	"domain_name":              "name", // .nz format
 	"dominio":                  "name", // .bo format
+	"domain-name":              "name", // older .sk format
+	"nombre de dominio":        "name", // .uy format
 	"domainname":               "name", // .lu format
 	"registry domain id":       "id",
 	"domain id":                "id", // .cn format
@@ -133,6 +136,8 @@ var domainFieldMap = map[string]string{
 	"status":                   "status",
 	"domain status":            "status",
 	"domaintype":               "status", // .lu format
+	"domain-status":            "status", // older .sk format
+	"estatus del dominio":      "status", // .uy format
 	"registry status":          "status", // .укр format
 	"query_status":             "status", // .nz format
 	// "state" used to be hard-mapped to status here for .ru/.ee, but .tk has
@@ -189,6 +194,8 @@ var domainFieldMap = map[string]string{
 	"created at":                             "createddate",
 	"registered at":                          "createddate",
 	"fecha de registro":                      "createddate", // .bo format
+	"fecha de creacion":                      "createddate", // .uy format
+	"ultima actualizacion":                   "updateddate", // .uy format
 	"entry created":                          "createddate", // .ac.uk format
 	"entry updated":                          "updateddate", // .ac.uk format
 	"updated date":                           "updateddate",
@@ -229,6 +236,8 @@ var domainFieldMap = map[string]string{
 	"free-date":                              "expirationdate", // .ru format
 	"renewal date":                           "expirationdate", // .pl format
 	"valid until":                            "expirationdate", // .sk format
+	"valid-date":                             "expirationdate", // older .sk format
+	"dns_name":                               "nameserver",     // older .sk format
 	"expire-date":                            "expirationdate", // .ir format
 	"record will expire on":                  "expirationdate", // .tk format
 	"fecha de vencimiento":                   "expirationdate", // .bo format
@@ -266,6 +275,7 @@ var registrarFieldMap = map[string]string{
 	"registrar organization":           "name", // older CentralNic format
 	"registrar address":                "street",
 	"registrar website":                "url",   // .lt format
+	"registrado por":                   "name",  // .uy format
 	"registrar abuse email":            "email", // .sr format
 	"registrar customer service email": "email", // .tc format
 	"registrar city":                   "city",

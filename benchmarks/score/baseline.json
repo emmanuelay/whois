@@ -20,7 +20,7 @@
     "total": 108
   },
   "flipbit: registered": {
-    "ok": 95,
+    "ok": 106,
     "total": 115
   },
   "flipbit: reserved": {
@@ -72,23 +72,23 @@
     "total": 5
   },
   "weppos: created date": {
-    "ok": 154,
+    "ok": 157,
     "total": 165
   },
   "weppos: created date as time": {
-    "ok": 155,
+    "ok": 158,
     "total": 165
   },
   "weppos: expiration date": {
-    "ok": 140,
+    "ok": 143,
     "total": 150
   },
   "weppos: expiration date as time": {
-    "ok": 144,
+    "ok": 147,
     "total": 150
   },
   "weppos: name servers": {
-    "ok": 164,
+    "ok": 167,
     "total": 178
   },
   "weppos: not found": {
@@ -96,7 +96,7 @@
     "total": 183
   },
   "weppos: registered": {
-    "ok": 225,
+    "ok": 239,
     "total": 247
   },
   "weppos: registrar": {

@@ -79,3 +79,54 @@ func TestRegistryContacts(t *testing.T) {
 		})
 	}
 }
+
+func TestOlderRegistryFormats(t *testing.T) {
+	tests := []struct {
+		name, raw string
+		want      WhoisInfo
+	}{
+		{
+			name: ".uy and older .ve",
+			raw: "Titular: \nJane Doe  (jd1-adnic)\t\tjane@example.com\n   Example Ltd\n   1 Main St\n   Merida, Zulia  VE\n   +58212 (FAX) +58213\n\n" +
+				"   Nombre de Dominio: example.uy\n   Registrado por: Example Registrar (https://www.example.com/)\n\n" +
+				"   Contacto Administrativo: \n   \n   Contacto Tecnico: \n      John  Doe  (jd2-adnic)\t\tjohn@example.com\n      2 High St\n       NOT AVAILABLE    NOT AVAILABLE \n      598-1\n   \n" +
+				"   Fecha de Vencimiento: 2027-10-27 12:23:43\n   Ultima Actualizacion: \n   Fecha de Creacion: 2010-10-27 12:23:43\n\n   Estatus del dominio: ACTIVO\n\n" +
+				"   Servidor(es) de Nombres de Dominio:\n\n   - ns1.example.com\n   - ns2.example.com\n\nNIC\n",
+			want: WhoisInfo{
+				Domain: &Domain{Domain: "example.uy", Status: []string{"ACTIVO"}, NameServers: []string{"ns1.example.com", "ns2.example.com"},
+					CreatedDate: "2010-10-27 12:23:43", ExpirationDate: "2027-10-27 12:23:43"},
+				Registrar: &Contact{Name: "Example Registrar", ReferralURL: "https://www.example.com/"},
+				Registrant: &Contact{ID: "jd1-adnic", Name: "Jane Doe", Organization: "Example Ltd", Street: "1 Main St", City: "Merida",
+					Province: "Zulia", Country: "VE", Phone: "+58212", Fax: "+58213", Email: "jane@example.com"},
+				Technical: &Contact{ID: "jd2-adnic", Name: "John Doe", Street: "2 High St", Phone: "598-1", Email: "john@example.com"},
+			},
+		},
+		{
+			name: ".lk",
+			raw: "Registrant:\n\tExample Ltd.\nDomain Name:\n\texample.lk\nCateogry:\n\tCAT1\n\n\nCreated on...............:null\nExpires on...............:2027-01-01\n" +
+				"Record last updated on...:2013-03-14\n\nDomain Servers in listed order:\nns1.example.com.\n",
+			want: WhoisInfo{
+				Domain:     &Domain{Domain: "example.lk", NameServers: []string{"ns1.example.com"}, UpdatedDate: "2013-03-14", ExpirationDate: "2027-01-01"},
+				Registrant: &Contact{Organization: "Example Ltd."},
+			},
+		},
+		{
+			name: "older .sk",
+			raw: "Domain-name         example.sk\nAdmin-id            EX-1\nAdmin-name          Jane Doe\nAdmin-telephone     02/1\ndns_name            ns1.example.com\n" +
+				"Last-update         2010-06-28\nValid-date          2011-07-23\nDomain-status       DOM_OK\n",
+			want: WhoisInfo{
+				Domain: &Domain{Domain: "example.sk", Status: []string{"DOM_OK"}, NameServers: []string{"ns1.example.com"},
+					UpdatedDate: "2010-06-28", ExpirationDate: "2011-07-23"},
+				Administrative: &Contact{ID: "EX-1", Name: "Jane Doe", Phone: "02/1"},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.want.Domain.setName(tt.want.Domain.Domain)
+			if diff := cmp.Diff(&tt.want, NewLexer(tt.raw).ParseToWhoisInfo()); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

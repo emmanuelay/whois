@@ -166,19 +166,19 @@ A fairer test uses samples and expected results from two other projects, [weppos
 
 | Correct results | This package | likexian |
 |---|---:|---:|
-| Registered domain recognised (weppos) | 301/334 (90%) | 297/334 (89%) |
-| Registered domain recognised (flipbit) | 112/133 (84%) | 115/133 (86%) |
+| Registered domain recognised (weppos) | 315/334 (94%) | 297/334 (89%) |
+| Registered domain recognised (flipbit) | 123/133 (92%) | 115/133 (86%) |
 | Not found or available recognised (weppos) | 228/251 (91%) | 161/251 (64%) |
 | Not found or available recognised (flipbit) | 129/140 (92%) | 112/140 (80%) |
 | Reserved name recognised (weppos) | 10/18 (56%) | 0/18 (0%) |
 | Reserved name recognised (flipbit) | 12/19 (63%) | 0/19 (0%) |
 | Throttling recognised (weppos) | 20/21 (95%) | 4/21 (19%) |
 | Throttling recognised (flipbit) | 20/21 (95%) | 4/21 (19%) |
-| Creation date (weppos) | 204/222 (92%) | 201/222 (91%) |
-| Expiration date (weppos) | 183/201 (91%) | 177/201 (88%) |
-| Creation date as `time.Time` (weppos) | 204/222 (92%) | 160/222 (72%) |
-| Expiration date as `time.Time` (weppos) | 187/201 (93%) | 143/201 (71%) |
-| Name servers (weppos) | 214/235 (91%) | 198/235 (84%) |
+| Creation date (weppos) | 207/222 (93%) | 201/222 (91%) |
+| Expiration date (weppos) | 186/201 (93%) | 177/201 (88%) |
+| Creation date as `time.Time` (weppos) | 207/222 (93%) | 160/222 (72%) |
+| Expiration date as `time.Time` (weppos) | 190/201 (95%) | 143/201 (71%) |
+| Name servers (weppos) | 217/235 (92%) | 198/235 (84%) |
 | Registrar name (weppos) | 100/123 (81%) | 99/123 (80%) |
 
 The two collections overlap, and many samples are of formats that registries have since replaced. Some failures seen here, throttling and reserved-name messages in particular, have been fixed in this package, which favours it.
