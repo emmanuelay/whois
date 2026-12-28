@@ -1,5 +1,7 @@
 package whois
 
+import "strings"
+
 // Field-classification lookup tables.
 //
 // These used to be allocated as map literals inside classifyField, which meant
@@ -90,6 +92,10 @@ var baseContactFieldMap = map[string]string{
 	"postal code":       "postalcode",
 	"postalcode":        "postalcode",
 	"zip":               "postalcode",
+	"zipcode":           "postalcode", // .lu format
+	"country/economy":   "country",    // older .asia format
+	"facsimile number":  "fax",        // older .us/.co format
+	"pid":               "id",         // .kg format
 	"country":           "country",
 	"phone":             "phone",
 	"phone ext":         "phoneext",
@@ -114,6 +120,7 @@ var domainFieldMap = map[string]string{
 	"domain":                   "name",
 	"domain_name":              "name", // .nz format
 	"dominio":                  "name", // .bo format
+	"domainname":               "name", // .lu format
 	"registry domain id":       "id",
 	"domain id":                "id", // .cn format
 	"roid":                     "id", // .cn format
@@ -125,6 +132,7 @@ var domainFieldMap = map[string]string{
 	"whois database responses": "whoisserver", // .pl format
 	"status":                   "status",
 	"domain status":            "status",
+	"domaintype":               "status", // .lu format
 	"registry status":          "status", // .укр format
 	"query_status":             "status", // .nz format
 	// "state" used to be hard-mapped to status here for .ru/.ee, but .tk has
@@ -136,6 +144,7 @@ var domainFieldMap = map[string]string{
 	"name servers information":               "nameserver", // .hk format (header)
 	"name server information":                "nameserver", // .bg format (header)
 	"domain servers":                         "nameserver", // .tr format (header)
+	"name servers in the listed order":       "nameserver", // .kg format (header)
 	"servers":                                "nameserver", // .ac.uk format (header)
 	"nameserver":                             "nameserver",
 	"nameservers":                            "nameserver", // .pl format
@@ -187,6 +196,7 @@ var domainFieldMap = map[string]string{
 	"domain last updated date":               "updateddate", // .asia/.us format
 	"last updated":                           "updateddate",
 	"last updated on":                        "updateddate",
+	"record last updated on":                 "updateddate", // .kg format
 	"last update":                            "updateddate", // .fr format
 	"last-update":                            "updateddate", // .wf/.fr format
 	"last-updated":                           "updateddate", // .ir format
@@ -228,44 +238,91 @@ var domainFieldMap = map[string]string{
 // to the registrar-contact field name. Bare "registrar" is handled separately
 // in classifyField because some TLDs use it as a registry reference.
 var registrarFieldMap = map[string]string{
-	"registrar name":                "name", // .au format
-	"registered by":                 "name", // .ac.uk format
-	"sponsoring registrar":          "name", // .cn format
-	"current registar":              "name", // .kz format (sic — typo in registry output)
-	"authorized agency":             "name", // .kr format
-	"registration service provider": "name", // .tw format
-	"registrar url":                 "url",
-	"registrar-url":                 "url", // .si format (hyphenated)
-	"registration service url":      "url", // .tw format
-	"url":                           "url", // .uk format (appears after Registrar)
-	"referral url":                  "url", // .ro format
-	"referralurl":                   "url",
-	"www":                           "url", // .fi format
-	"registrar iana id":             "id",
-	"sponsoring registrar iana id":  "id", // .cc format
-	"registrar id":                  "id",
-	"registrar abuse contact email": "email",
-	"registrar abuse contact phone": "phone",
-	"registrar phone":               "phone",  // .ch format
-	"registrar email":               "email",  // .ch format
-	"registrar street":              "street", // .ch format
-	"registrar street address":      "street", // .ma format (pleg.ma)
-	"registrar fax":                 "fax",    // .cx format
-	"registrar country":             "country",
-	"registrar city":                "city",
-	"registrar postal code":         "postalcode",
-	"registrar_name":                "name", // .nz format
-	"registrar_address1":            "street",
-	"registrar_city":                "city",
-	"registrar_postalcode":          "postalcode",
-	"registrar_country":             "country",
-	"registrar_phone":               "phone",
-	"registrar_fax":                 "fax",
-	"registrar_email":               "email",
-	"registrar contact information": "email", // .hk format
-	"website":                       "url",   // .fr/.wf/.yt format
-	"registrar www":                 "url",   // .pl format (.pl nazwa uses "registrar www: www.nazwa.pl")
-	"web":                           "url",   // .it format (Registrar block: "Web: https://www.register.it")
+	"registrar name":                   "name", // .au format
+	"registered by":                    "name", // .ac.uk format
+	"sponsoring registrar":             "name", // .cn format
+	"current registar":                 "name", // .kz format (sic — typo in registry output)
+	"authorized agency":                "name", // .kr format
+	"registration service provider":    "name", // .tw format
+	"registrar url":                    "url",
+	"registrar-url":                    "url", // .si format (hyphenated)
+	"registration service url":         "url", // .tw format
+	"url":                              "url", // .uk format (appears after Registrar)
+	"referral url":                     "url", // .ro format
+	"referralurl":                      "url",
+	"www":                              "url", // .fi format
+	"registrar iana id":                "id",
+	"sponsoring registrar iana id":     "id", // .cc format
+	"registrar id":                     "id",
+	"registrar abuse contact email":    "email",
+	"registrar abuse contact phone":    "phone",
+	"registrar phone":                  "phone",  // .ch format
+	"registrar email":                  "email",  // .ch format
+	"registrar street":                 "street", // .ch format
+	"registrar street address":         "street", // .ma format (pleg.ma)
+	"registrar fax":                    "fax",    // .cx format
+	"registrar country":                "country",
+	"registrar state/province":         "province",
+	"registrar organization":           "name", // older CentralNic format
+	"registrar address":                "street",
+	"registrar website":                "url",   // .lt format
+	"registrar abuse email":            "email", // .sr format
+	"registrar customer service email": "email", // .tc format
+	"registrar city":                   "city",
+	"registrar postal code":            "postalcode",
+	"registrar_name":                   "name", // .nz format
+	"registrar_address1":               "street",
+	"registrar_city":                   "city",
+	"registrar_postalcode":             "postalcode",
+	"registrar_country":                "country",
+	"registrar_phone":                  "phone",
+	"registrar_fax":                    "fax",
+	"registrar_email":                  "email",
+	"registrar contact information":    "email", // .hk format
+	"website":                          "url",   // .fr/.wf/.yt format
+	"registrar www":                    "url",   // .pl format (.pl nazwa uses "registrar www: www.nazwa.pl")
+	"web":                              "url",   // .it format (Registrar block: "Web: https://www.register.it")
+}
+
+// hyphenatedContactPrefixes are the prefixes of keys such as "admin-city". They
+// count only if the rest is in contactPrefixedFieldMap, which leaves handle
+// references such as "admin-c" alone.
+var hyphenatedContactPrefixes = map[string]ContactRole{
+	"owner":      RoleRegistrant, // .vg format
+	"registrant": RoleRegistrant, // .st format, as are the next three
+	"admin":      RoleAdmin,
+	"tech":       RoleTech,
+	"billing":    RoleBilling,
+	"org":        RoleRegistrant, // .lu format, as are the next three
+	"adm":        RoleAdmin,
+	"tec":        RoleTech,
+	"bil":        RoleBilling,
+}
+
+// lookupField returns the field that key stands for in fields. Address lines
+// may be numbered: "street1", "address 2".
+func lookupField(fields map[string]string, key string) (string, bool) {
+	if field, ok := fields[key]; ok {
+		return field, true
+	}
+	unnumbered := strings.TrimSpace(strings.TrimRight(key, "123456789"))
+	if unnumbered != key && fields[unnumbered] == "street" {
+		return "street", true
+	}
+	return "", false
+}
+
+// lookupRegistrarField is lookupField for registrarFieldMap. It also accepts
+// "Sponsoring Registrar City" and "registrar-city" for "registrar city".
+func lookupRegistrarField(key string) (string, bool) {
+	if field, ok := lookupField(registrarFieldMap, key); ok {
+		return field, true
+	}
+	key = strings.TrimPrefix(key, "sponsoring ")
+	if rest, ok := strings.CutPrefix(key, "registrar-"); ok {
+		key = "registrar " + rest
+	}
+	return lookupField(registrarFieldMap, key)
 }
 
 // contactUnprefixedFieldMap maps contact field keys for section-based formats
@@ -294,7 +351,6 @@ var unprefixedContactExtras = map[string]string{
 	"postal address":       "street",       // .jp format
 	"address":              "street",       // .fr/.wf/.yt format
 	"zip code":             "postalcode",   // .kr format
-	"zipcode":              "postalcode",   // .tk format
 	"country code":         "country",      // .sk format
 	"nombre":               "name",         // .bo format
 	"organizacion":         "organization", // .bo format

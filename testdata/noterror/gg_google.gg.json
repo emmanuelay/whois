@@ -6,9 +6,9 @@
         "extension": "gg",
         "status": [
             "Active",
-            "Delete",
-            "Update",
-            "Transfer",
+            "delete prohibited by registrar",
+            "update prohibited by registrar",
+            "transfer prohibited by registrar",
             "Registered"
         ],
         "name_servers": [
@@ -17,7 +17,7 @@
             "ns3.google.com",
             "ns4.google.com"
         ],
-        "created_date": "2003-04-30T00:00:00Z",
+        "created_date": "30th April 2003 at 00:00:00.000",
         "created_date_in_time": "2003-04-30T00:00:00Z"
     },
     "registrar": {
@@ -25,6 +25,6 @@
         "referral_url": "http://www.markmonitor.com"
     },
     "registrant": {
-        "name": "Google LLC"
+        "organization": "Google LLC"
     }
 }

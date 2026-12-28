@@ -166,7 +166,7 @@ A fairer test uses samples and expected results from two other projects, [weppos
 
 | Correct results | This package | likexian |
 |---|---:|---:|
-| Registered domain recognised (weppos) | 299/334 (90%) | 297/334 (89%) |
+| Registered domain recognised (weppos) | 301/334 (90%) | 297/334 (89%) |
 | Registered domain recognised (flipbit) | 112/133 (84%) | 115/133 (86%) |
 | Not found or available recognised (weppos) | 228/251 (91%) | 161/251 (64%) |
 | Not found or available recognised (flipbit) | 129/140 (92%) | 112/140 (80%) |
@@ -174,12 +174,12 @@ A fairer test uses samples and expected results from two other projects, [weppos
 | Reserved name recognised (flipbit) | 12/19 (63%) | 0/19 (0%) |
 | Throttling recognised (weppos) | 20/21 (95%) | 4/21 (19%) |
 | Throttling recognised (flipbit) | 20/21 (95%) | 4/21 (19%) |
-| Creation date (weppos) | 203/222 (91%) | 201/222 (91%) |
-| Expiration date (weppos) | 182/201 (91%) | 177/201 (88%) |
-| Creation date as `time.Time` (weppos) | 202/222 (91%) | 160/222 (72%) |
-| Expiration date as `time.Time` (weppos) | 186/201 (93%) | 143/201 (71%) |
-| Name servers (weppos) | 213/235 (91%) | 198/235 (84%) |
-| Registrar name (weppos) | 99/123 (80%) | 99/123 (80%) |
+| Creation date (weppos) | 204/222 (92%) | 201/222 (91%) |
+| Expiration date (weppos) | 183/201 (91%) | 177/201 (88%) |
+| Creation date as `time.Time` (weppos) | 204/222 (92%) | 160/222 (72%) |
+| Expiration date as `time.Time` (weppos) | 187/201 (93%) | 143/201 (71%) |
+| Name servers (weppos) | 214/235 (91%) | 198/235 (84%) |
+| Registrar name (weppos) | 100/123 (81%) | 99/123 (80%) |
 
 The two collections overlap, and many samples are of formats that registries have since replaced. Some failures seen here, throttling and reserved-name messages in particular, have been fixed in this package, which favours it.
 
@@ -202,10 +202,10 @@ go test -short ./...  # offline only
 
 ### Where the test data comes from
 
-- **WHOIS fixtures** (`testdata/noterror/` and `testdata/notfound/`) come from [likexian/whois-parser](https://github.com/likexian/whois-parser), under the Apache License 2.0. The raw responses are unmodified. Twelve expected results were changed to match how this parser assigns fields.
+- **WHOIS fixtures** (`testdata/noterror/` and `testdata/notfound/`) come from [likexian/whois-parser](https://github.com/likexian/whois-parser), under the Apache License 2.0. The raw responses are unmodified. Some expected results were changed to match how this parser assigns fields.
 - **RDAP fixtures** (`testdata/rdap/`) were fetched from public RDAP servers for this project.
 
-The parser matches the expected result for 200 of the 205 registered-domain fixtures. The other five are skipped, with reasons, in `extractor_test.go`. See [testdata/README.md](testdata/README.md) for the full list of changes.
+The parser matches the expected result for 201 of the 205 registered-domain fixtures. The other four are skipped, with reasons, in `extractor_test.go`. See [testdata/README.md](testdata/README.md) for the full list of changes.
 
 ## License
 

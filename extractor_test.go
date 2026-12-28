@@ -13,7 +13,7 @@ import (
 // knownFailingBaseline is the maximum size of knownFailing that's acceptable.
 // If you add a new entry, you must also lower this number whenever the list
 // shrinks. The TestKnownFailingBaseline test below enforces it.
-const knownFailingBaseline = 5
+const knownFailingBaseline = 4
 
 // knownFailing is the list of fixture names that the extractor currently does
 // not match exactly. They are skipped in TestExtractorWithTestData so the test
@@ -47,8 +47,7 @@ var knownFailing = map[string]string{
 	// Contact-section status leaks into Domain.Status
 
 	// Single-format edge cases
-	"hk_ibm.hk":    ".hk multi-line Address continuation + Family name '.' filter + inline Email/Hotline parse",
-	"gg_google.gg": ".gg next-line value format + 'X Prohibited by Y' first-word status + 'Relevant dates' parser",
+	"hk_ibm.hk": ".hk multi-line Address continuation + Family name '.' filter + inline Email/Hotline parse",
 
 	// Extractor over-population (parser produces fields the fixture intentionally omits)
 	// (.cx fixed: explicit "fax:" key now overrides the auto-promoted phone)
