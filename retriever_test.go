@@ -175,3 +175,21 @@ func TestQueryContext(t *testing.T) {
 		t.Errorf("took %v, context was not respected", d)
 	}
 }
+
+func TestRetrieveSendsPunycode(t *testing.T) {
+	const record = "domain: XN--J1AY.XN--P1AI\ncreated: 2009-11-25T08:15:46Z\n"
+	var asked []string
+	_, err := retrieve(t.Context(), "КЦ.рф", func(_ context.Context, server, q string) (string, error) {
+		asked = append(asked, q)
+		if server == ianaWhoisServer {
+			return "whois: whois.registry.test\n", nil
+		}
+		return record, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(asked, " "); got != "xn--p1ai xn--j1ay.xn--p1ai" {
+		t.Errorf("queries = %q, want punycode", got)
+	}
+}

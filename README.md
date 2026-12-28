@@ -1,6 +1,6 @@
 # whois
 
-A Go library and CLI for retrieving and parsing WHOIS responses across a wide range of TLDs, with RDAP support for registries that have dropped WHOIS (`.info`, `.mobi`, `.pro`, ...).
+A Go library and CLI for retrieving and parsing WHOIS responses across a wide range of TLDs, using RDAP where the registry supports it.
 
 ## Install
 
@@ -47,7 +47,7 @@ func main() {
 }
 ```
 
-`Lookup` asks WHOIS first and falls back to RDAP when the TLD has no WHOIS server, or the server is unreachable or throttling. `result.Source` says which one answered and `result.Raw` holds the unprocessed bodies.
+`Lookup` picks the protocol for you: RDAP first, falling back to WHOIS when the TLD has no RDAP server, the server is unreachable or throttling, or its reply holds no data. `result.Source` says which one answered and `result.Raw` holds the unprocessed bodies.
 
 Cancel or bound a lookup through its context. An expired deadline matches both `ErrTimeout` and `context.DeadlineExceeded`. A lookup contacts several servers in turn, each with its own 10-second limits, so set a deadline if you need to cap the total.
 
@@ -64,7 +64,7 @@ RDAP values the server marks as redacted are left blank; WHOIS placeholders are 
 - `Domain` — name, punycode, status, name servers, DNSSEC, created/updated/expiration dates, whois server.
 - `Registrar`, `Registrant`, `Administrative`, `Technical`, `Billing` — `*Contact` with name, organization, address, phone/fax, email.
 
-Date fields are stored as the source string. Registrars emit a wide variety of formats; consumers needing `time.Time` should parse the string themselves.
+Date fields are stored as the source string. RDAP dates are RFC 3339, but WHOIS registrars emit a wide variety of formats; consumers needing `time.Time` should parse the string themselves.
 
 ## Format coverage
 

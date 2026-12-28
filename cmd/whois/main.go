@@ -1,5 +1,5 @@
 // Command whois retrieves and parses registration data for a domain, printing
-// the result as JSON to stdout. It uses WHOIS, falling back to RDAP.
+// the result as JSON to stdout. It uses RDAP, falling back to WHOIS.
 //
 // Usage:
 //

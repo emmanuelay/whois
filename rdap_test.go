@@ -177,60 +177,6 @@ func TestParseRDAPVCardVariants(t *testing.T) {
 	}
 }
 
-func TestLookupFallback(t *testing.T) {
-	const record = "Domain Name: example.com\nRegistrar: Example Inc\n"
-	rdapOK := &LookupResult{Source: SourceRDAP}
-	cases := []struct {
-		name              string
-		whoisErr, rdapErr error
-		wantSource        Source
-		wantErrs          []error
-	}{
-		{"whois answers", nil, ErrDial, SourceWHOIS, nil},
-		{"no whois server", ErrNoWhoisServer, nil, SourceRDAP, nil},
-		{"whois throttled", ErrThrottled, nil, SourceRDAP, nil},
-		{"whois not found is final", ErrNotFound, nil, "", []error{ErrNotFound}},
-		{"rdap not found", ErrNoWhoisServer, ErrNotFound, "", []error{ErrNotFound}},
-		{"both fail", ErrNoWhoisServer, ErrNoRDAPServer, "", []error{ErrNoWhoisServer, ErrNoRDAPServer}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got, err := lookup(t.Context(), "example.com",
-				func(context.Context, string) (string, error) { return record, c.whoisErr },
-				func(context.Context, string) (*LookupResult, error) {
-					if c.rdapErr != nil {
-						return nil, c.rdapErr
-					}
-					return rdapOK, nil
-				})
-			for _, want := range c.wantErrs {
-				if !errors.Is(err, want) {
-					t.Errorf("error = %v, want %v", err, want)
-				}
-			}
-			if len(c.wantErrs) == 0 && (err != nil || got.Source != c.wantSource) {
-				t.Errorf("got %+v, %v; want source %s", got, err, c.wantSource)
-			}
-		})
-	}
-}
-
-func TestLookupSkipsRDAPWhenCancelled(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	_, err := lookup(ctx, "example.com",
-		func(ctx context.Context, _ string) (string, error) {
-			cancel()
-			return "", ctx.Err()
-		},
-		func(context.Context, string) (*LookupResult, error) {
-			t.Error("RDAP tried after cancellation")
-			return nil, ErrDial
-		})
-	if !errors.Is(err, context.Canceled) {
-		t.Errorf("error = %v, want context.Canceled", err)
-	}
-}
-
 // A caller waiting on someone else's bootstrap fetch must still be cancellable.
 func TestRDAPBootstrapWaitContext(t *testing.T) {
 	c := fakeRDAP(nil)

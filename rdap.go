@@ -15,8 +15,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-
-	"golang.org/x/net/idna"
 )
 
 const (
@@ -68,13 +66,6 @@ func (c *rdapClient) lookup(ctx context.Context, domain string) (*LookupResult, 
 	if err != nil {
 		return nil, err
 	}
-	ascii, err := idna.ToASCII(domain)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %q: %v", ErrInvalidDomain, domain, err)
-	}
-	if tld, err = idna.ToASCII(tld); err != nil {
-		return nil, fmt.Errorf("%w: %q: %v", ErrInvalidDomain, domain, err)
-	}
 	bases, err := c.serversFor(ctx, tld)
 	if err != nil {
 		return nil, err
@@ -83,7 +74,7 @@ func (c *rdapClient) lookup(ctx context.Context, domain string) (*LookupResult, 
 	var resp *rdapDomain
 	var body []byte
 	for _, base := range bases {
-		resp, body, err = c.fetchDomain(ctx, strings.TrimSuffix(base, "/")+"/domain/"+url.PathEscape(ascii))
+		resp, body, err = c.fetchDomain(ctx, strings.TrimSuffix(base, "/")+"/domain/"+url.PathEscape(domain))
 		if err == nil || errors.Is(err, ErrNotFound) || ctx.Err() != nil {
 			break
 		}
@@ -97,7 +88,7 @@ func (c *rdapClient) lookup(ctx context.Context, domain string) (*LookupResult, 
 		// Best effort. The name check guards against a server answering
 		// with some other domain's record.
 		reg, regBody, err := c.fetchDomain(ctx, link)
-		if err == nil && strings.EqualFold(strings.TrimSuffix(reg.LDHName, "."), ascii) {
+		if err == nil && strings.EqualFold(strings.TrimSuffix(reg.LDHName, "."), domain) {
 			mergeRegistrarInfo(result.Info, reg.toWhoisInfo())
 			result.Raw = append(result.Raw, string(regBody))
 		}

@@ -27,6 +27,13 @@ var fallbackServers = map[string]string{
 	"uk": "whois.nic.uk",
 }
 
+// queryFormats lists servers that need more than the bare domain name to
+// return a full, parseable record.
+var queryFormats = map[string]string{
+	"whois.jprs.jp":  "%s/e",         // English field names instead of ISO-2022-JP
+	"whois.denic.de": "-T dn,ace %s", // full record instead of just the status
+}
+
 // queryFunc sends one whois query to server and returns the response body.
 type queryFunc func(ctx context.Context, server, domain string) (string, error)
 
@@ -120,12 +127,15 @@ func retrieve(ctx context.Context, domain string, query queryFunc) (string, erro
 
 // query sends domain to the whois server and returns the full response body.
 func query(ctx context.Context, server, domain string) (string, error) {
+	if format, ok := queryFormats[strings.ToLower(server)]; ok {
+		domain = fmt.Sprintf(format, domain)
+	}
 	return queryAddr(ctx, net.JoinHostPort(server, whoisPort), domain)
 }
 
-// queryAddr performs one whois exchange with addr. Errors are wrapped by
+// queryAddr sends one query line to addr and returns the reply. Errors are wrapped by
 // netError so callers can branch on cause via errors.Is.
-func queryAddr(ctx context.Context, addr, domain string) (string, error) {
+func queryAddr(ctx context.Context, addr, q string) (string, error) {
 	dialer := net.Dialer{Timeout: defaultTimeout}
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
@@ -138,7 +148,7 @@ func queryAddr(ctx context.Context, addr, domain string) (string, error) {
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 
-	if _, err := fmt.Fprintf(conn, "%s\r\n", domain); err != nil {
+	if _, err := fmt.Fprintf(conn, "%s\r\n", q); err != nil {
 		return "", netError(ctx, ErrIO, "write "+addr, err)
 	}
 	data, err := io.ReadAll(conn)

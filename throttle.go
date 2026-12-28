@@ -244,7 +244,12 @@ func classifyNotice(text string) ResponseStatus {
 // domain has. The domain name and status are deliberately ignored: not-found
 // responses echo the name and use status lines such as "Status: free".
 func hasRecordData(text string) bool {
-	info := Extract(NewLexer(text).Parse())
+	return hasRegistration(Extract(NewLexer(text).Parse()))
+}
+
+// hasRegistration reports whether info holds data that only a registered
+// domain has.
+func hasRegistration(info *WhoisInfo) bool {
 	if info == nil {
 		return false
 	}
