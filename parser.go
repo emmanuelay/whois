@@ -628,6 +628,9 @@ func (p *Parser) parseColonFormat() bool {
 
 			// Check if this is a .uk format field with value on next indented line
 			lowerKey := strings.ToLower(strings.TrimSpace(key))
+			if p.parseValueOnNextLine(key) {
+				return true
+			}
 			if lowerKey == "domain name" || lowerKey == "registrar" || lowerKey == "registration status" {
 				// Consume remaining tokens on current line (consumeUntilNewline also consumes the newline)
 				p.consumeUntilNewline()
@@ -711,6 +714,48 @@ func (p *Parser) parseColonFormat() bool {
 
 	p.consumeUntilNewline()
 	return true
+}
+
+// parseValueOnNextLine handles a key whose value is alone on the next line, if
+// the value has the form the key calls for:
+//
+//	First registration date:        (.ch)
+//	2021-05-18
+//
+//	Registered By:                  (.ac.uk)
+//		University of Oxford
+//
+// It is called with the parser on the key's line, after the colon. If it
+// reports false, nothing has been consumed.
+func (p *Parser) parseValueOnNextLine(key string) bool {
+	lowerKey := strings.ToLower(strings.TrimSpace(key))
+	category, field, _ := classifyField(key, "")
+
+	saved := p.current
+	p.consumeUntilNewline()
+	indented := !p.isAtEnd() && p.peek().Type == TOKEN_TAB
+	if indented {
+		p.advance()
+	}
+	if !p.isAtEnd() && p.peek().Type == TOKEN_TEXT && p.findTokenInLine(TOKEN_COLON) == -1 {
+		value := p.collectLineText()
+		var fits bool
+		switch {
+		case category == CategoryDomain && strings.HasSuffix(field, "date"):
+			_, fits = parseDate(value, "")
+		case lowerKey == "domain":
+			fits = looksLikeHostname(strings.ToLower(value))
+		case lowerKey == "registered for", lowerKey == "registered by":
+			fits = indented
+		}
+		if fits {
+			p.addNode("KeyValue", key, value)
+			p.consumeUntilNewline()
+			return true
+		}
+	}
+	p.current = saved
+	return false
 }
 
 // parseItAddressContinuationLines reads the indented continuation lines that
@@ -1382,6 +1427,7 @@ func isMultiLineHeader(key string) bool {
 		"name servers information", // .hk format
 		"name server information",  // .bg format
 		"domain servers",           // .tr format
+		"servers",                  // .ac.uk format
 		"domain nameservers",       // .nl format
 		"domain servers in listed order",
 		"postal address", // .jp format

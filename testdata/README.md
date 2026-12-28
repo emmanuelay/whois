@@ -18,6 +18,8 @@ The raw responses are unmodified. These expected results were changed to match h
 
 | File | Change |
 |---|---|
+| `at_*.json` | registrar added |
+| `jp_goo.ne.jp.json`, `jp_google.co.jp.json`, `jp_mod.go.jp.json`, `jp_titech.ac.jp.json` | expiration date added |
 | `br_espm.br.json`, `br_unip.br.json` | contact IDs added |
 | `ch_switch.ch.json`, `nl_git.nl.json`, `nl_google.nl.json` | address split into street, city, postal code and country |
 | `kz_google.kz.json`, `kz_ps.kz.json`, `tk_google.tk.json` | province added |

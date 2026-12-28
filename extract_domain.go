@@ -17,6 +17,10 @@ import (
 // (Changed)". The registry lists every change, oldest first.
 var changeLogEntry = regexp.MustCompile(`^\S+ AT \S+ (\d{8})\b`)
 
+// jpConnected matches the state of a second-level .jp name such as .co.jp,
+// "Connected (2027/03/31)". The date is the only place that tells the expiry.
+var jpConnected = regexp.MustCompile(`^Connected \((\d{4}/\d\d/\d\d)\)$`)
+
 // changeLogDate returns the date of a change log entry, or value unchanged if
 // it is not one.
 func changeLogDate(value string) string {
@@ -24,6 +28,19 @@ func changeLogDate(value string) string {
 		return m[1]
 	}
 	return value
+}
+
+// setName fills in the name in all its forms. Domain keeps the form it is given
+// in, ASCII or Unicode. The rest use punycode.
+func (d *Domain) setName(name string) {
+	d.Domain, d.Punycode = name, name
+	if ascii, err := idna.ToASCII(name); err == nil {
+		d.Punycode = ascii
+	}
+	d.Name = d.Punycode // a single label in IANA's TLD records: "domain: COM"
+	if idx := strings.LastIndex(d.Punycode, "."); idx >= 0 {
+		d.Name, d.Extension = d.Punycode[:idx], d.Punycode[idx+1:]
+	}
 }
 
 // extractDomain extracts domain information from the AST
@@ -143,28 +160,7 @@ func extractDomain(ast *AST) *Domain {
 					statuses = append(statuses, rest)
 				}
 			}
-			// Domain preserves the source representation (ASCII or Unicode);
-			// Punycode is the canonical ASCII form. For an already-ASCII
-			// input both are equal; for a Unicode input Domain stays as
-			// the original characters and Punycode becomes xn--*.
-			domain.Domain = value
-			if ascii, err := idna.ToASCII(value); err == nil {
-				domain.Punycode = ascii
-			} else {
-				domain.Punycode = value
-			}
-			// Split into name and extension on the PUNYCODE form so the
-			// extension matches the test fixtures (which expect "xn--fiqs8s"
-			// for .中国 etc).
-			split := domain.Punycode
-			parts := strings.Split(split, ".")
-			if len(parts) >= 2 {
-				domain.Extension = parts[len(parts)-1]
-				domain.Name = strings.Join(parts[:len(parts)-1], ".")
-			} else {
-				// Single-label domain (IANA TLD records: "domain: COM")
-				domain.Name = split
-			}
+			domain.setName(value)
 
 		case "id":
 			domain.ID = value
@@ -192,6 +188,9 @@ func extractDomain(ast *AST) *Domain {
 			}
 
 		case "status":
+			if m := jpConnected.FindStringSubmatch(value); m != nil && domain.ExpirationDate == "" {
+				domain.ExpirationDate = m[1]
+			}
 			// Check if value contains comma-separated statuses (.tw format)
 			if strings.Contains(value, ",") {
 				// Split by comma and process each
@@ -327,7 +326,8 @@ func extractDomain(ast *AST) *Domain {
 	var nsUpdated string
 	for _, section := range ast.Sections {
 		// Skip contact sections — see comment above for the .it rationale.
-		if section.Type == SectionRegistrant || section.Type == SectionAdministrative ||
+		// .cz keeps name servers in a block with its own history.
+		if section.Type == SectionZone || section.Type == SectionRegistrant || section.Type == SectionAdministrative ||
 			section.Type == SectionTechnical || section.Type == SectionBilling ||
 			section.Type == SectionContact {
 			continue

@@ -123,6 +123,11 @@ func populateContactField(contact *Contact, fieldName, value string) {
 			value = strings.TrimSpace(strings.TrimPrefix(value, "email:"))
 		}
 
+		// .bo writes "user en example.com" to deter harvesters.
+		if parts := strings.Fields(value); len(parts) == 3 && parts[1] == "en" && looksLikeHostname(parts[2]) {
+			value = parts[0] + "@" + parts[2]
+		}
+
 		// .tw/.edu format may have "Name  email@example.com" format
 		// Also handles comma-separated email lists (.ch format)
 		if strings.Contains(value, "@") {

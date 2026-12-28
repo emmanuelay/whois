@@ -113,6 +113,7 @@ var domainFieldMap = map[string]string{
 	"domain name":              "name",
 	"domain":                   "name",
 	"domain_name":              "name", // .nz format
+	"dominio":                  "name", // .bo format
 	"registry domain id":       "id",
 	"domain id":                "id", // .cn format
 	"roid":                     "id", // .cn format
@@ -124,6 +125,7 @@ var domainFieldMap = map[string]string{
 	"whois database responses": "whoisserver", // .pl format
 	"status":                   "status",
 	"domain status":            "status",
+	"registry status":          "status", // .укр format
 	"query_status":             "status", // .nz format
 	// "state" used to be hard-mapped to status here for .ru/.ee, but .tk has
 	// "State: California" (a province). The disambiguation is now in
@@ -134,6 +136,7 @@ var domainFieldMap = map[string]string{
 	"name servers information":               "nameserver", // .hk format (header)
 	"name server information":                "nameserver", // .bg format (header)
 	"domain servers":                         "nameserver", // .tr format (header)
+	"servers":                                "nameserver", // .ac.uk format (header)
 	"nameserver":                             "nameserver",
 	"nameservers":                            "nameserver", // .pl format
 	"nserver":                                "nameserver",
@@ -176,6 +179,9 @@ var domainFieldMap = map[string]string{
 	"domain registered":                      "createddate", // .tk format
 	"created at":                             "createddate",
 	"registered at":                          "createddate",
+	"fecha de registro":                      "createddate", // .bo format
+	"entry created":                          "createddate", // .ac.uk format
+	"entry updated":                          "updateddate", // .ac.uk format
 	"updated date":                           "updateddate",
 	"update date":                            "updateddate", // .by format
 	"domain last updated date":               "updateddate", // .asia/.us format
@@ -215,6 +221,7 @@ var domainFieldMap = map[string]string{
 	"valid until":                            "expirationdate", // .sk format
 	"expire-date":                            "expirationdate", // .ir format
 	"record will expire on":                  "expirationdate", // .tk format
+	"fecha de vencimiento":                   "expirationdate", // .bo format
 }
 
 // registrarFieldMap maps registrar-prefixed (and a few unprefixed) field keys
@@ -222,6 +229,7 @@ var domainFieldMap = map[string]string{
 // in classifyField because some TLDs use it as a registry reference.
 var registrarFieldMap = map[string]string{
 	"registrar name":                "name", // .au format
+	"registered by":                 "name", // .ac.uk format
 	"sponsoring registrar":          "name", // .cn format
 	"current registar":              "name", // .kz format (sic — typo in registry output)
 	"authorized agency":             "name", // .kr format
@@ -288,6 +296,12 @@ var unprefixedContactExtras = map[string]string{
 	"zip code":             "postalcode",   // .kr format
 	"zipcode":              "postalcode",   // .tk format
 	"country code":         "country",      // .sk format
+	"nombre":               "name",         // .bo format
+	"organizacion":         "organization", // .bo format
+	"direccion":            "street",       // .bo format
+	"ciudad":               "city",         // .bo format
+	"pais":                 "country",      // .bo format
+	"telefono":             "phone",        // .bo format
 
 	// .ua "-loc" suffix means "localised value" (the field with the
 	// non-Latin glyphs collapsed/transliterated). The non-loc variants

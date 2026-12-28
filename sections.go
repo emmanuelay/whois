@@ -129,6 +129,26 @@ func (p *Parser) identifySections() {
 	for i := 1; i < len(p.sections); i++ {
 		section := &p.sections[i]
 
+		// .cz starts each block with its handle. Contacts name their registrar
+		// and key sets their technical contact, so inferring the type from the
+		// field names would go wrong.
+		if len(handles) > 0 && len(section.Nodes) > 0 && section.Nodes[0].Value != "" {
+			first := section.Nodes[0]
+			switch strings.ToLower(first.Key) {
+			case "contact":
+				section.Handle = first.Value
+				section.Type = SectionContact
+				if role, found := handles[first.Value]; found && firstHandlePerRole[role] == first.Value {
+					section.Type = roleToSectionType(role)
+				}
+				section.Nodes = section.Nodes[1:] // or the handle becomes part of the name
+				continue
+			case "nsset", "keyset":
+				section.Type = SectionZone
+				continue
+			}
+		}
+
 		// Look for nic-hdl, nic-hdl-br, or handle field
 		for _, node := range section.Nodes {
 			lowerKey := strings.ToLower(node.Key)

@@ -150,6 +150,14 @@ func classifyField(key string, value string) (category FieldCategory, fieldName 
 			return "contact", "sectionheader", "admin"
 		case "billing":
 			return "contact", "sectionheader", "billing"
+		case "titular": // .bo format, as are the next three
+			return CategoryContact, "sectionheader", RoleRegistrant
+		case "contacto administrativo":
+			return CategoryContact, "sectionheader", RoleAdmin
+		case "contacto tecnico":
+			return CategoryContact, "sectionheader", RoleTech
+		case "contacto financiero":
+			return CategoryContact, "sectionheader", RoleBilling
 		case "owner contact":
 			return "contact", "sectionheader", "registrant"
 		case "registrar":
@@ -242,6 +250,10 @@ func classifyField(key string, value string) (category FieldCategory, fieldName 
 		return CategoryContact, "province", ""
 	}
 
+	// .ac.uk "Registered For:" names the organization that holds the domain.
+	if lower == "registered for" {
+		return "registrantorg", "organization", ""
+	}
 	// .se "holder: <handle>" identifies the registrant by handle/name.
 	if lower == "holder" {
 		return "registrantorg", "organization", ""

@@ -116,6 +116,10 @@ func lookup(
 	if whoisErr == nil {
 		info := NewLexer(resp).ParseToWhoisInfo()
 		if hasUsableData(info) {
+			// .cl does not repeat the name in its reply.
+			if info.Domain != nil && info.Domain.Domain == "" {
+				info.Domain.setName(domain)
+			}
 			return &LookupResult{Info: info, Source: SourceWHOIS, Raw: []string{resp}}, nil
 		}
 		whoisErr = ErrNoData
