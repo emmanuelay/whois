@@ -233,6 +233,8 @@ func parseLikexian(raw string) parsed {
 		p.status = "not_found"
 	case errors.Is(err, likeparser.ErrDomainLimitExceed):
 		p.status = "throttled"
+	case errors.Is(err, likeparser.ErrReservedDomain), errors.Is(err, likeparser.ErrBlockedDomain):
+		p.status = "reserved"
 	case err != nil:
 		p.status = "error"
 	}
@@ -254,6 +256,7 @@ func parseLikexian(raw string) parsed {
 func isRecord(p parsed) bool    { return p.status == "ok" && p.domain != "" }
 func isMissing(p parsed) bool   { return p.status == "not_found" || p.status == "available" }
 func isThrottled(p parsed) bool { return p.status == "throttled" }
+func isReserved(p parsed) bool  { return p.status == "reserved" }
 
 var (
 	expectedTime       = regexp.MustCompile(`%TIME\{(\d{4}-\d\d-\d\d)`)
@@ -278,6 +281,12 @@ func wepposCases(path, _ string) []check {
 	}
 	if strings.Contains(want["available?"], "true") {
 		return []check{{"not found", isMissing}}
+	}
+	// "registered?" is true for every name that is not available, so tell apart
+	// the reserved names that nobody has registered.
+	if strings.Contains(want["status"], ":reserved") &&
+		!expectedTime.MatchString(want["created_on"]) && !expectedNameServer.MatchString(want["nameservers"]) {
+		return []check{{"reserved", isReserved}}
 	}
 	if !strings.Contains(want["registered?"], "true") {
 		return nil
@@ -321,6 +330,8 @@ func flipbitCases(path, _ string) []check {
 		return []check{{"not found", isMissing}}
 	case strings.HasPrefix(name, "throttled"):
 		return []check{{"throttled", isThrottled}}
+	case strings.HasPrefix(name, "reserved"):
+		return []check{{"reserved", isReserved}}
 	}
 	return nil
 }

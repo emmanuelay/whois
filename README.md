@@ -53,6 +53,8 @@ func main() {
 
 IANA is asked which server is responsible for a TLD. [`registries.go`](registries.go) adds what IANA doesn't say: servers it leaves out, such as RDAP for `.ch` and `.io`, and suffixes run by another registry than their TLD. So `example.za.com` is looked up at CentralNic, and `za.com` itself at `.com`'s registry.
 
+An unregistered name gives `ErrNotFound`, or `ErrAvailable` if the registry says that it is free. A name that cannot be registered, because it is reserved or blocked, gives `ErrReserved` if the registry says so. Many don't, so `ErrNotFound` is no guarantee that the name can be registered. `ErrThrottled` means that the server refuses more queries for now.
+
 Cancel or bound a lookup through its context. An expired deadline matches both `ErrTimeout` and `context.DeadlineExceeded`. A lookup contacts several servers in turn, each with its own 10-second limits, so set a deadline if you need to cap the total.
 
 To use a proxy, pass `WithProxy` to `Lookup`, `LookupRDAP` or `Retrieve`:
@@ -139,7 +141,8 @@ The parser groups WHOIS responses into 14 format families (ICANN-EPP, RIPE-RPSL,
 | Proxy | SOCKS5, HTTP and HTTPS, by URL | Through a custom dialer |
 | Custom WHOIS server or dialer | No | Yes |
 | Dates | Source string, and `time.Time` through methods | Source string and parsed `time.Time` |
-| Premium and brand-blocked names | Not distinguished | Separate errors |
+| Reserved and brand-blocked names | One error, `ErrReserved` | Separate errors |
+| Premium names | Not distinguished | Separate error |
 
 **Choose likexian** if you need IP or ASN lookups, a custom WHOIS server, or a long track record. **Choose this package** if you need RDAP, cancellation, or one call that picks the protocol.
 
@@ -163,20 +166,22 @@ A fairer test uses samples and expected results from two other projects, [weppos
 
 | Correct results | This package | likexian |
 |---|---:|---:|
-| Registered domain recognised (weppos) | 303/346 (88%) | 305/346 (88%) |
-| Registered domain recognised (flipbit) | 110/133 (83%) | 115/133 (86%) |
-| Not found or available recognised (weppos) | 227/251 (90%) | 161/251 (64%) |
-| Not found or available recognised (flipbit) | 128/140 (91%) | 112/140 (80%) |
+| Registered domain recognised (weppos) | 299/334 (90%) | 297/334 (89%) |
+| Registered domain recognised (flipbit) | 112/133 (84%) | 115/133 (86%) |
+| Not found or available recognised (weppos) | 228/251 (91%) | 161/251 (64%) |
+| Not found or available recognised (flipbit) | 129/140 (92%) | 112/140 (80%) |
+| Reserved name recognised (weppos) | 10/18 (56%) | 0/18 (0%) |
+| Reserved name recognised (flipbit) | 12/19 (63%) | 0/19 (0%) |
 | Throttling recognised (weppos) | 20/21 (95%) | 4/21 (19%) |
 | Throttling recognised (flipbit) | 20/21 (95%) | 4/21 (19%) |
-| Creation date (weppos) | 202/222 (91%) | 201/222 (91%) |
-| Expiration date (weppos) | 180/201 (90%) | 177/201 (88%) |
-| Creation date as `time.Time` (weppos) | 199/222 (90%) | 160/222 (72%) |
-| Expiration date as `time.Time` (weppos) | 182/201 (91%) | 143/201 (71%) |
-| Name servers (weppos) | 211/235 (90%) | 198/235 (84%) |
+| Creation date (weppos) | 203/222 (91%) | 201/222 (91%) |
+| Expiration date (weppos) | 182/201 (91%) | 177/201 (88%) |
+| Creation date as `time.Time` (weppos) | 202/222 (91%) | 160/222 (72%) |
+| Expiration date as `time.Time` (weppos) | 186/201 (93%) | 143/201 (71%) |
+| Name servers (weppos) | 213/235 (91%) | 198/235 (84%) |
 | Registrar name (weppos) | 99/123 (80%) | 99/123 (80%) |
 
-The two collections overlap, and many samples are of formats that registries have since replaced. Some failures seen here, throttling messages in particular, have been fixed in this package, which favours it.
+The two collections overlap, and many samples are of formats that registries have since replaced. Some failures seen here, throttling and reserved-name messages in particular, have been fixed in this package, which favours it.
 
 To repeat it, run `go run ./score` in `benchmarks`. The first run downloads the samples; they are not included in this repo because they contain contact details of real people. The command fails if a score drops below `score/baseline.json`. It also reports a quarter of the servers separately as held out: don't tune the parser on those.
 

@@ -32,6 +32,8 @@ func TestLookupFallback(t *testing.T) {
 		{"rdap without data", bare, nil, record, nil, SourceWHOIS, nil},
 		{"whois with only a status", nil, ErrNoRDAPServer, statusOnly, nil, SourceWHOIS, nil},
 		{"whois not found", nil, ErrNoRDAPServer, "", ErrNotFound, "", []error{ErrNotFound}},
+		{"rdap reserved is final", nil, ErrReserved, record, nil, "", []error{ErrReserved}},
+		{"whois reserved", nil, ErrNoRDAPServer, "", ErrReserved, "", []error{ErrReserved}},
 		{"whois available", nil, ErrNoRDAPServer, "", ErrAvailable, "", []error{ErrAvailable}},
 		{"whois without data", nil, ErrNoRDAPServer, noData, nil, "", []error{ErrNoRDAPServer, ErrNoData}},
 		{"both without data", bare, nil, noData, nil, "", []error{ErrNoData}},

@@ -45,10 +45,14 @@ func TestClassifyResponseNotFound(t *testing.T) {
 	available := map[string]bool{
 		"eu": true, "it": true, "love": true, "nl": true, "nz": true, "sexy": true,
 	}
+	reserved := map[string]bool{"name_login.name": true, "name_science.name": true}
 	for name, body := range readFixtures(t, "notfound") {
 		want := StatusNotFound
 		if tld, _, _ := strings.Cut(name, "_"); available[tld] {
 			want = StatusAvailable
+		}
+		if reserved[name] {
+			want = StatusReserved
 		}
 		if got := ClassifyResponse(body); got != want {
 			t.Errorf("%s: got %s, want %s", name, got, want)
@@ -71,7 +75,14 @@ func TestClassifyResponseNotices(t *testing.T) {
 		{"not found with rate-limit footer", "Domain not found.\n\nAccess to this service is rate limited.\n", StatusNotFound},
 		{"available", "example.nl is free\r\n", StatusAvailable},
 		{"not found and available", "Domain not found - is available for registration\n", StatusAvailable},
-		{"reserved", "Not available for registration.\n", StatusNotFound},
+		{"reserved", "Not available for registration.\n", StatusReserved},
+		{"reserved status", "Domain Name: example.ke\nDomain Status: Prohibited String - Domain Cannot Be Registered\n", StatusReserved},
+		{"blocked", "Domain Name: example.music\n\n>>> This name is not available for registration:\n>>> Blocked by GlobalBlock\n", StatusReserved},
+		{"reserved words in a record", "Domain Name: example.com\nCreation Date: 2020-01-02\nNotes: this domain is reserved\n", StatusOK},
+		{"reserved words in the terms", "Domain not found.\n\nSome names cannot be registered.\n", StatusNotFound},
+		{"available before the terms", "example.nl is free\nSome names cannot be registered.\n", StatusAvailable},
+		{"throttled by GoDaddy Registry", "Number of allowed queries exceeded.\r\n", StatusThrottled},
+		{"throttled by ZDNS", "Queried interval is too short.\r\n", StatusThrottled},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

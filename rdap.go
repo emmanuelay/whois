@@ -176,14 +176,40 @@ func (c *rdapClient) fetchDomain(ctx context.Context, u string) (*rdapDomain, []
 	switch status {
 	case http.StatusOK:
 	case http.StatusNotFound:
+		if rdapNotice(body) == StatusReserved {
+			return nil, nil, ErrReserved
+		}
 		return nil, nil, ErrNotFound
 	case http.StatusTooManyRequests:
 		return nil, nil, fmt.Errorf("%w: %s", ErrThrottled, u)
+	case http.StatusForbidden:
+		// GoDaddy Registry throttles with this status and an HTML page.
+		if classifyNotice(string(body)) == StatusThrottled {
+			return nil, nil, fmt.Errorf("%w: %s", ErrThrottled, u)
+		}
+		fallthrough
 	default:
 		return nil, nil, fmt.Errorf("%w: %s: http status %d", ErrIO, u, status)
 	}
 	d, err := decodeRDAP(body)
 	return d, body, err
+}
+
+// rdapNotice returns the status signalled by the text of an RDAP error reply.
+// The server's terms of use, which are in the notices, are not considered.
+func rdapNotice(body []byte) ResponseStatus {
+	var reply struct {
+		Title       string   `json:"title"`
+		Description []string `json:"description"`
+	}
+	if json.Unmarshal(body, &reply) != nil {
+		return StatusOK
+	}
+	// Separately, since the title is a "not found" that hides the reason.
+	if status := classifyNotice(strings.Join(reply.Description, "\n")); status != StatusOK {
+		return status
+	}
+	return classifyNotice(reply.Title)
 }
 
 var rdapHTTPClient = &http.Client{Timeout: defaultTimeout}

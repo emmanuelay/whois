@@ -115,16 +115,26 @@ func TestLookupRDAPErrors(t *testing.T) {
 		throttledInfoURL: {429, nil},
 		"https://registry.test/rdap/domain/html.info": {200, []byte("<html>")},
 		"https://idn.test/domain/xn--j1ay.xn--p1ai":   {404, nil},
+		"https://registry.test/rdap/domain/blocked.info": {404, []byte(`{"errorCode":404,"title":"Not Found",
+			"description":["Domain Name: blocked.info","This name is not available for registration:","Blocked by GlobalBlock"]}`)},
+		"https://registry.test/rdap/domain/terms.info": {404, []byte(`{"errorCode":404,"title":"Not Found",
+			"notices":[{"title":"Terms","description":["Some names cannot be registered."]}]}`)},
+		"https://registry.test/rdap/domain/refused.info":   {403, []byte("<title>Number of allowed queries exceeded.</title>")},
+		"https://registry.test/rdap/domain/forbidden.info": {403, []byte("<title>Forbidden</title>")},
 	})
 	for domain, want := range map[string]error{
-		"":             ErrInvalidDomain,
-		"nodot":        ErrInvalidDomain,
-		"example.aq":   ErrNoRDAPServer,
-		"missing.info": ErrNotFound,
-		"busy.info":    ErrThrottled,
-		"html.info":    ErrInvalidRDAP,
-		"down.info":    ErrDial,
-		"кц.рф":        ErrNotFound, // proves the query is sent in punycode
+		"":               ErrInvalidDomain,
+		"nodot":          ErrInvalidDomain,
+		"example.aq":     ErrNoRDAPServer,
+		"missing.info":   ErrNotFound,
+		"busy.info":      ErrThrottled,
+		"blocked.info":   ErrReserved,
+		"terms.info":     ErrNotFound,
+		"refused.info":   ErrThrottled,
+		"forbidden.info": ErrIO,
+		"html.info":      ErrInvalidRDAP,
+		"down.info":      ErrDial,
+		"кц.рф":          ErrNotFound, // proves the query is sent in punycode
 	} {
 		if _, err := c.lookup(t.Context(), domain); !errors.Is(err, want) {
 			t.Errorf("%q: error = %v, want %v", domain, err, want)

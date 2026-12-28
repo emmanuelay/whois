@@ -150,7 +150,8 @@ func lookup(
 
 // isDefinitive reports whether asking over another protocol is pointless.
 func isDefinitive(err error) bool {
-	return errors.Is(err, ErrInvalidDomain) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrAvailable)
+	return errors.Is(err, ErrInvalidDomain) || errors.Is(err, ErrNotFound) ||
+		errors.Is(err, ErrAvailable) || errors.Is(err, ErrReserved)
 }
 
 // hasUsableData reports whether info is worth returning. A status alone is

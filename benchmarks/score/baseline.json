@@ -1,11 +1,15 @@
 {
   "flipbit held-out: not found": {
-    "ok": 25,
+    "ok": 26,
     "total": 32
   },
   "flipbit held-out: registered": {
     "ok": 17,
     "total": 18
+  },
+  "flipbit held-out: reserved": {
+    "ok": 1,
+    "total": 4
   },
   "flipbit held-out: throttled": {
     "ok": 6,
@@ -18,6 +22,10 @@
   "flipbit: registered": {
     "ok": 95,
     "total": 115
+  },
+  "flipbit: reserved": {
+    "ok": 11,
+    "total": 15
   },
   "flipbit: throttled": {
     "ok": 14,
@@ -44,16 +52,20 @@
     "total": 57
   },
   "weppos held-out: not found": {
-    "ok": 53,
+    "ok": 54,
     "total": 68
   },
   "weppos held-out: registered": {
-    "ok": 78,
-    "total": 89
+    "ok": 76,
+    "total": 87
   },
   "weppos held-out: registrar": {
     "ok": 30,
     "total": 31
+  },
+  "weppos held-out: reserved": {
+    "ok": 0,
+    "total": 3
   },
   "weppos held-out: throttled": {
     "ok": 4,
@@ -84,12 +96,16 @@
     "total": 183
   },
   "weppos: registered": {
-    "ok": 229,
-    "total": 257
+    "ok": 223,
+    "total": 247
   },
   "weppos: registrar": {
     "ok": 69,
     "total": 92
+  },
+  "weppos: reserved": {
+    "ok": 10,
+    "total": 15
   },
   "weppos: throttled": {
     "ok": 16,

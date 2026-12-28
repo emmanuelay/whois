@@ -40,8 +40,8 @@ type queryFunc func(ctx context.Context, server, domain string) (string, error)
 // Errors are typed via the sentinels declared in throttle.go: callers can
 // use errors.Is to distinguish ErrInvalidDomain, ErrIANAUnavailable,
 // ErrNoWhoisServer, ErrDial, ErrIO, ErrTimeout, ErrThrottled, ErrNotFound,
-// ErrAvailable, and ErrEmptyResponse. When the body itself signals a
-// non-OK condition (throttle / not-found / available / empty), the body
+// ErrAvailable, ErrReserved, and ErrEmptyResponse. When the body itself signals a
+// non-OK condition (throttle / not-found / available / reserved / empty), the body
 // is returned alongside the matching sentinel so callers can still
 // inspect or log the raw text.
 //
