@@ -126,6 +126,15 @@ var throttlePhrases = []string{
 	"requests of this client are not permitted",
 	"is being retired",
 	"reached rate limit",
+	"limit reached",
+	"has been exceeded",
+	"exceeded your quota",
+	"request per second",
+	"requests per second",
+	"excessive querying, grace period", // .be; its terms also mention excessive querying
+	"still in grace period",
+	"request denied",
+	"ip address blocked",
 }
 
 // notFoundPhrases — substrings that indicate the server has no record for
@@ -144,6 +153,13 @@ var notFoundPhrases = []string{
 	"no information",
 	"no such domain",
 	"not been registered",
+	"not registred", // .ai (sic)
+	"not available in our whois database",
+	"does not exist in database",
+	"could not find the requested domain",
+	"no records matching",
+	"no domain records were found",
+	"object_not_found",
 	"is not registered",
 	"not known in",
 	"returned 0 objects",

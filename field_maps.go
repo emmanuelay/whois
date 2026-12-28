@@ -132,6 +132,8 @@ var domainFieldMap = map[string]string{
 	"name server":                            "nameserver",
 	"name servers":                           "nameserver", // .edu format (header)
 	"name servers information":               "nameserver", // .hk format (header)
+	"name server information":                "nameserver", // .bg format (header)
+	"domain servers":                         "nameserver", // .tr format (header)
 	"nameserver":                             "nameserver",
 	"nameservers":                            "nameserver", // .pl format
 	"nserver":                                "nameserver",
@@ -157,6 +159,10 @@ var domainFieldMap = map[string]string{
 	"created on":                             "createddate",
 	"created":                                "createddate",
 	"registration time":                      "createddate", // .cn format
+	"domain create date":                     "createddate", // .asia format
+	"domain registration date":               "createddate", // .us format
+	"activated on":                           "createddate", // .bg format
+	"assigned":                               "createddate", // .il format
 	"registered on":                          "createddate",
 	"registered":                             "createddate", // .dk format
 	"registration date":                      "createddate", // .ir format
@@ -172,6 +178,7 @@ var domainFieldMap = map[string]string{
 	"registered at":                          "createddate",
 	"updated date":                           "updateddate",
 	"update date":                            "updateddate", // .by format
+	"domain last updated date":               "updateddate", // .asia/.us format
 	"last updated":                           "updateddate",
 	"last updated on":                        "updateddate",
 	"last update":                            "updateddate", // .fr format
@@ -190,6 +197,9 @@ var domainFieldMap = map[string]string{
 	"expires on":                             "expirationdate",
 	"expiry date":                            "expirationdate",
 	"expiration time":                        "expirationdate", // .cn format
+	"domain expiration date":                 "expirationdate", // .asia/.us format
+	"expires at":                             "expirationdate", // .bg format
+	"validity":                               "expirationdate", // .il format
 	"registry expiry date":                   "expirationdate",
 	"registrar registration expiration date": "expirationdate",
 	"expires":                                "expirationdate", // .dk format

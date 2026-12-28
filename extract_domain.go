@@ -7,10 +7,24 @@ package whois
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"golang.org/x/net/idna"
 )
+
+// changeLogEntry matches a .il change log line, "<who> AT <where> 20181216
+// (Changed)". The registry lists every change, oldest first.
+var changeLogEntry = regexp.MustCompile(`^\S+ AT \S+ (\d{8})\b`)
+
+// changeLogDate returns the date of a change log entry, or value unchanged if
+// it is not one.
+func changeLogDate(value string) string {
+	if m := changeLogEntry.FindStringSubmatch(value); m != nil {
+		return m[1]
+	}
+	return value
+}
 
 // extractDomain extracts domain information from the AST
 func extractDomain(ast *AST) *Domain {
@@ -89,6 +103,16 @@ func extractDomain(ast *AST) *Domain {
 		}
 
 		value := strings.TrimSpace(node.Value)
+		switch node.FieldName {
+		case "createddate", "expirationdate":
+			// .tr ends the sentence: "2001-Aug-23.". Leave .kr's "2007. 03. 02."
+			// alone, where the dots are part of the date.
+			if strings.Count(value, ".") == 1 {
+				value = strings.TrimSuffix(value, ".")
+			}
+		case "updateddate":
+			value = changeLogDate(value)
+		}
 		if value == "" {
 			continue
 		}
@@ -230,7 +254,9 @@ func extractDomain(ast *AST) *Domain {
 			if dateLockedFromDomain["updateddate"] && !fromDomainSection {
 				break
 			}
-			if domain.UpdatedDate == "" || strings.Contains(lowerKey, "last-update") || strings.Contains(lowerKey, "last update") {
+			// A change log lists every change, so the latest one counts.
+			newerChange := value != node.Value && changeLogDate(node.Value) == value && value > domain.UpdatedDate
+			if domain.UpdatedDate == "" || newerChange || strings.Contains(lowerKey, "last-update") || strings.Contains(lowerKey, "last update") {
 				domain.UpdatedDate = value
 				if fromDomainSection {
 					dateLockedFromDomain["updateddate"] = true
@@ -320,7 +346,7 @@ func extractDomain(ast *AST) *Domain {
 			if node.FieldCategory != "domain" || node.FieldName != "updateddate" {
 				continue
 			}
-			value := strings.TrimSpace(node.Value)
+			value := changeLogDate(strings.TrimSpace(node.Value))
 			if value == "" {
 				continue
 			}

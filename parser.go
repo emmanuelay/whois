@@ -516,6 +516,7 @@ func (p *Parser) parseColonFormat() bool {
 	}
 	p.advance() // consume colon
 
+	key = strings.TrimPrefix(strings.TrimSpace(key), "** ") // .tr format: "** Domain Name: ..."
 	key = strings.TrimSpace(key)
 	key = strings.TrimRight(key, ".")
 
@@ -637,7 +638,11 @@ func (p *Parser) parseColonFormat() bool {
 					// Peek ahead to see if this looks like a value (not a new field)
 					// If the next token is followed by a colon, it's a new field, not our value
 					saved := p.current
-					p.advance()
+					// The key may span several tokens: .tr aligns its colons
+					// with tabs ("NIC Handle\t\t: x").
+					for !p.isAtEnd() && (p.peek().Type == TOKEN_TEXT || p.peek().Type == TOKEN_WHITESPACE || p.peek().Type == TOKEN_TAB) {
+						p.advance()
+					}
 					isNewField := false
 					if !p.isAtEnd() && p.peek().Type == TOKEN_COLON {
 						isNewField = true
@@ -1375,6 +1380,8 @@ func isMultiLineHeader(key string) bool {
 		"name server",
 		"nameservers",
 		"name servers information", // .hk format
+		"name server information", // .bg format
+		"domain servers", // .tr format
 		"domain nameservers", // .nl format
 		"domain servers in listed order",
 		"postal address", // .jp format
