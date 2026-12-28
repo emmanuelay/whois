@@ -187,6 +187,8 @@ func TestRegistryNotices(t *testing.T) {
 		{"Domain example.ai not registred.", StatusNotFound},
 		{"No_Se_Encontro_El_Objeto/Object_Not_Found", StatusNotFound},
 		{"This Domain is not available in our whois database", StatusNotFound},
+		{"\r\n\r\nwhois.nic.bo solo acepta consultas con dominios .bo", StatusNotFound},
+		{"Dominio: example.bo\n\nFecha de registro: 2019-01-15\n\nwhois.nic.bo solo acepta consultas con dominios .bo", StatusOK},
 	}
 	for _, tt := range tests {
 		if got := NewLexer(tt.raw).ParseToWhoisInfo().Status; got != tt.want {

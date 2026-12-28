@@ -165,6 +165,7 @@ var notFoundPhrases = []string{
 	"is not registered",
 	"not known in",
 	"returned 0 objects",
+	"solo acepta consultas con dominios .bo", // .bo ends every reply with this; alone, it means no record
 	"status: free",
 	"domain status: free",
 }
