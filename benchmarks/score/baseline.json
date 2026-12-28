@@ -27,7 +27,15 @@
     "ok": 49,
     "total": 57
   },
+  "weppos held-out: created date as time": {
+    "ok": 48,
+    "total": 57
+  },
   "weppos held-out: expiration date": {
+    "ok": 42,
+    "total": 51
+  },
+  "weppos held-out: expiration date as time": {
     "ok": 42,
     "total": 51
   },
@@ -55,8 +63,16 @@
     "ok": 153,
     "total": 165
   },
+  "weppos: created date as time": {
+    "ok": 151,
+    "total": 165
+  },
   "weppos: expiration date": {
     "ok": 138,
+    "total": 150
+  },
+  "weppos: expiration date as time": {
+    "ok": 140,
     "total": 150
   },
   "weppos: name servers": {

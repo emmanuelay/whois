@@ -5,7 +5,6 @@ package whois
 
 import (
 	"strings"
-	"time"
 )
 
 // isASCII reports whether s contains only 7-bit ASCII characters. Used to
@@ -93,48 +92,6 @@ done:
 		v = strings.ToLower(v)
 	}
 	return v
-}
-
-// parseDate attempts to parse a date string into time.Time
-func parseDate(dateStr string) *time.Time {
-	dateStr = strings.TrimSpace(dateStr)
-	if dateStr == "" {
-		return nil
-	}
-
-	// List of common date formats in WHOIS data
-	formats := []string{
-		time.RFC3339,
-		"2006-01-02T15:04:05-0700",
-		"2006-01-02T15:04:05Z",
-		"2006-01-02 15:04:05",
-		"2006-01-02",
-		"02-Jan-2006",
-		"2006.01.02",
-		"2006/01/02",
-		"20060102",
-		"20060102 15:04:05",
-		"02.01.2006",
-		"02/01/2006",
-		"02-01-2006",           // .hk format
-		"01/02/2006",           // .tk format (US MM/DD/YYYY)
-		"02.01.2006 15:04:05", // .fi format with time
-		"2.1.2006 15:04:05",    // .fi format with time (short day)
-		"2.1.2006",             // .fi format (short)
-		"15.1.2006 15:04:05",   // .fi format (2-digit day, 1-digit month)
-		"15.12.2006 15:04:05",  // .fi format (2-digit day and month)
-		"2006-01-02T15:04:05.999999999Z0700",
-		"2006-01-02T15:04:05.999999999-0700",
-		// Add more formats as needed
-	}
-
-	for _, format := range formats {
-		if t, err := time.Parse(format, dateStr); err == nil {
-			return &t
-		}
-	}
-
-	return nil
 }
 
 // deduplicate removes duplicate strings from a slice while preserving order

@@ -71,8 +71,7 @@ type WhoisInfo struct {
 //
 // Date fields are stored as the source string. Most registrars emit ISO-8601;
 // some emit registry-specific forms ("before 1 January 1996", "12/18/2001").
-// Consumers that need a structured time.Time should call time.Parse on the
-// string. The codebase used to expose both a *DateInTime *time.Time field and
+// CreatedAt, UpdatedAt and ExpiresAt parse them. The codebase used to expose both a *DateInTime *time.Time field and
 // the source string side-by-side, but for the common case both held the same
 // instant in different forms — confusing and bandwidth-wasting.
 type Domain struct {

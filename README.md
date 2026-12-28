@@ -84,7 +84,15 @@ This content is written by the domain holder: escape it before display, never op
 - `Domain` — name, punycode, status, name servers, DNSSEC, created/updated/expiration dates, whois server.
 - `Registrar`, `Registrant`, `Administrative`, `Technical`, `Billing` — `*Contact` with name, organization, address, phone/fax, email.
 
-Date fields are stored as the source string. RDAP dates are RFC 3339, but WHOIS registrars emit a wide variety of formats; consumers needing `time.Time` should parse the string themselves.
+Date fields are stored as the source string. RDAP dates are RFC 3339, but WHOIS servers use many formats, so `Domain` has methods that parse them: `CreatedAt()`, `UpdatedAt()` and `ExpiresAt()`.
+
+```go
+if expires, ok := result.Info.Domain.ExpiresAt(); ok {
+    fmt.Println(time.Until(expires))
+}
+```
+
+`ok` is false when the date is missing or can't be read reliably, such as `before Aug-1996`. The TLD settles whether `05-06-1999` is in May or June; if the order isn't known for that TLD, `ok` is false. Times are in UTC. Dates without a time zone are read as UTC, so they can be some hours off.
 
 ## How WHOIS text is parsed
 
@@ -116,10 +124,10 @@ The parser groups WHOIS responses into 14 format families (ICANN-EPP, RIPE-RPSL,
 | For-sale marker (RFC 10023) | Yes | No |
 | IP address and ASN lookups | No | Yes |
 | Custom WHOIS server, proxy or dialer | No | Yes |
-| Dates | Source string only | Source string and parsed `time.Time` |
+| Dates | Source string, and `time.Time` through methods | Source string and parsed `time.Time` |
 | Premium and brand-blocked names | Not distinguished | Separate errors |
 
-**Choose likexian** if you need IP or ASN lookups, a proxy, parsed dates, or a long track record. **Choose this package** if you need RDAP, cancellation, or one call that picks the protocol.
+**Choose likexian** if you need IP or ASN lookups, a proxy, or a long track record. **Choose this package** if you need RDAP, cancellation, or one call that picks the protocol.
 
 ### WHOIS parsing
 
@@ -149,6 +157,8 @@ A fairer test uses samples and expected results from two other projects, [weppos
 | Throttling recognised (flipbit) | 20/21 (95%) | 4/21 (19%) |
 | Creation date (weppos) | 202/222 (91%) | 201/222 (91%) |
 | Expiration date (weppos) | 180/201 (90%) | 177/201 (88%) |
+| Creation date as `time.Time` (weppos) | 199/222 (90%) | 160/222 (72%) |
+| Expiration date as `time.Time` (weppos) | 182/201 (91%) | 143/201 (71%) |
 | Name servers (weppos) | 211/235 (90%) | 198/235 (84%) |
 | Registrar name (weppos) | 99/123 (80%) | 99/123 (80%) |
 

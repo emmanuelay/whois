@@ -69,38 +69,6 @@ func TestExtractStatusCode(t *testing.T) {
 	}
 }
 
-func TestParseDate(t *testing.T) {
-	// Just spot-check a few common shapes — full coverage isn't the goal here,
-	// the goal is "regression in the date parser fails fast and locally".
-	cases := []struct {
-		in     string
-		isNil  bool
-		expect string // RFC3339 form for sanity
-	}{
-		{"2020-01-15", false, "2020-01-15T00:00:00Z"},
-		{"2020-01-15T00:00:00Z", false, "2020-01-15T00:00:00Z"},
-		{"15-Jan-2020", false, "2020-01-15T00:00:00Z"},
-		{"", true, ""},
-		{"not a date", true, ""},
-	}
-	for _, c := range cases {
-		got := parseDate(c.in)
-		if c.isNil {
-			if got != nil {
-				t.Errorf("parseDate(%q) = %v, want nil", c.in, got)
-			}
-			continue
-		}
-		if got == nil {
-			t.Errorf("parseDate(%q) = nil, want %s", c.in, c.expect)
-			continue
-		}
-		if got.UTC().Format("2006-01-02T15:04:05Z") != c.expect {
-			t.Errorf("parseDate(%q) = %v, want %s", c.in, got.UTC(), c.expect)
-		}
-	}
-}
-
 func TestPopulateContactField_NameDedupAndOverwrite(t *testing.T) {
 	// Existing handle in Name should be overwritten by a real name
 	c := &Contact{Name: "ACTI-0024"}

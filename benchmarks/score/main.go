@@ -60,6 +60,7 @@ type parsed struct {
 	status                              string
 	domain, created, expires, registrar string
 	nameServers                         []string
+	createdAt, expiresAt                time.Time // zero if not parsed
 }
 
 // check is one expectation about a sample.
@@ -119,7 +120,7 @@ func main() {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	fmt.Printf("%-36s %-15s %-15s %s\n", "", "this package", "likexian", "baseline")
+	fmt.Printf("%-42s %-15s %-15s %s\n", "", "this package", "likexian", "baseline")
 	regressed := false
 	for _, name := range names {
 		note := ""
@@ -130,7 +131,7 @@ func main() {
 				regressed = true
 			}
 		}
-		fmt.Printf("%-36s %-15s %-15s %s\n", name, ours[name], theirs[name], note)
+		fmt.Printf("%-42s %-15s %-15s %s\n", name, ours[name], theirs[name], note)
 	}
 
 	if *update {
@@ -215,6 +216,8 @@ func parseOurs(raw string) parsed {
 	p := parsed{status: info.Status.String()}
 	if d := info.Domain; d != nil {
 		p.domain, p.created, p.expires, p.nameServers = d.Domain, d.CreatedDate, d.ExpirationDate, d.NameServers
+		p.createdAt, _ = d.CreatedAt()
+		p.expiresAt, _ = d.ExpiresAt()
 	}
 	if info.Registrar != nil {
 		p.registrar = info.Registrar.Name
@@ -235,6 +238,12 @@ func parseLikexian(raw string) parsed {
 	}
 	if d := info.Domain; d != nil {
 		p.domain, p.created, p.expires, p.nameServers = d.Domain, d.CreatedDate, d.ExpirationDate, d.NameServers
+		if d.CreatedDateInTime != nil {
+			p.createdAt = *d.CreatedDateInTime
+		}
+		if d.ExpirationDateInTime != nil {
+			p.expiresAt = *d.ExpirationDateInTime
+		}
 	}
 	if info.Registrar != nil {
 		p.registrar = info.Registrar.Name
@@ -276,10 +285,14 @@ func wepposCases(path, _ string) []check {
 
 	checks := []check{{"registered", isRecord}}
 	if m := expectedTime.FindStringSubmatch(want["created_on"]); m != nil {
-		checks = append(checks, check{"created date", func(p parsed) bool { return sameDay(p.created, m[1]) }})
+		checks = append(checks,
+			check{"created date", func(p parsed) bool { return sameDay(p.created, m[1]) }},
+			check{"created date as time", func(p parsed) bool { return near(p.createdAt, m[1]) }})
 	}
 	if m := expectedTime.FindStringSubmatch(want["expires_on"]); m != nil {
-		checks = append(checks, check{"expiration date", func(p parsed) bool { return sameDay(p.expires, m[1]) }})
+		checks = append(checks,
+			check{"expiration date", func(p parsed) bool { return sameDay(p.expires, m[1]) }},
+			check{"expiration date as time", func(p parsed) bool { return near(p.expiresAt, m[1]) }})
 	}
 	if m := expectedNameServer.FindAllStringSubmatch(want["nameservers"], -1); m != nil {
 		var hosts []string
@@ -319,6 +332,13 @@ func normalizeHosts(hosts []string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// near reports whether got is on the day want (2006-01-02), allowing one day
+// either way for time zones.
+func near(got time.Time, want string) bool {
+	day, err := time.Parse("2006-01-02", want)
+	return err == nil && !got.IsZero() && got.UTC().Truncate(24*time.Hour).Sub(day).Abs() <= 24*time.Hour
 }
 
 // dayLayouts are the ways registries write a day. Both parsers return dates as
