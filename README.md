@@ -21,6 +21,7 @@ whois example.com
 whois -raw example.com    # also print the raw response on stderr
 whois -rdap example.com   # skip WHOIS and use RDAP only
 whois -for-sale example.nl  # also check DNS for a for-sale marker
+whois -proxy socks5://127.0.0.1:1080 example.com
 ```
 
 Output is JSON containing `domain`, `registrar`, `registrant`, `administrative`, `technical`, and `billing` sections (fields populated where available).
@@ -53,6 +54,16 @@ func main() {
 IANA is asked which server is responsible for a TLD. [`registries.go`](registries.go) adds what IANA doesn't say: servers it leaves out, such as RDAP for `.ch` and `.io`, and suffixes run by another registry than their TLD. So `example.za.com` is looked up at CentralNic, and `za.com` itself at `.com`'s registry.
 
 Cancel or bound a lookup through its context. An expired deadline matches both `ErrTimeout` and `context.DeadlineExceeded`. A lookup contacts several servers in turn, each with its own 10-second limits, so set a deadline if you need to cap the total.
+
+To use a proxy, pass `WithProxy` to `Lookup`, `LookupRDAP` or `Retrieve`:
+
+```go
+result, err := whois.Lookup(ctx, "example.com", whois.WithProxy("socks5://user:password@127.0.0.1:1080"))
+```
+
+It takes `socks5://`, `socks5h://`, `http://` and `https://` URLs, and the proxy resolves the server names. If the proxy fails, so does the lookup; it never connects directly instead. WHOIS uses port 43, which many HTTP proxies refuse, so SOCKS is the safer choice. The DNS query made by `WithForSale` does not go through the proxy.
+
+Without this option, RDAP follows `HTTPS_PROXY` and WHOIS connects directly.
 
 Lower-level entry points:
 

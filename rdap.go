@@ -194,7 +194,7 @@ func rdapGet(ctx context.Context, u string) (int, []byte, error) {
 		return 0, nil, fmt.Errorf("%w: %v", ErrDial, err)
 	}
 	req.Header.Set("Accept", "application/rdap+json, application/json")
-	resp, err := rdapHTTPClient.Do(req)
+	resp, err := networkFrom(ctx).http.Do(req)
 	if err != nil {
 		return 0, nil, netError(ctx, ErrDial, "get "+u, err)
 	}

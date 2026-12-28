@@ -18,14 +18,15 @@ const (
 	SourceRDAP  Source = "rdap"
 )
 
-// Option requests extra work from Lookup or LookupRDAP.
-type Option int
+// Option changes how a lookup is made. Pass WithForSale or WithProxy.
+type Option struct {
+	forSale bool
+	proxy   *string
+}
 
-const (
-	// WithForSale also checks whether the domain is advertised for sale (see
-	// LookupForSale). It costs one DNS query, made alongside the lookup.
-	WithForSale Option = iota + 1
-)
+// WithForSale also checks whether the domain is advertised for sale (see
+// LookupForSale). It costs one DNS query, made alongside the lookup.
+var WithForSale = Option{forSale: true}
 
 // LookupResult is the outcome of a successful Lookup or LookupRDAP.
 type LookupResult struct {
@@ -57,7 +58,8 @@ var ErrNoData = errors.New("whois: no registration data in response")
 func Lookup(ctx context.Context, domain string, opts ...Option) (*LookupResult, error) {
 	return applyOptions(ctx, opts,
 		func(ctx context.Context) (*LookupResult, error) {
-			return lookup(ctx, domain, defaultRDAP.lookup, Retrieve)
+			return lookup(ctx, domain, defaultRDAP.lookup,
+				func(ctx context.Context, domain string) (string, error) { return Retrieve(ctx, domain) })
 		},
 		func(ctx context.Context) (*ForSale, error) { return LookupForSale(ctx, domain) })
 }
@@ -70,7 +72,12 @@ func applyOptions(
 	registration func(context.Context) (*LookupResult, error),
 	forSale func(context.Context) (*ForSale, error),
 ) (*LookupResult, error) {
-	if !slices.Contains(opts, WithForSale) {
+	ctx, done, err := applyProxy(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	if !slices.ContainsFunc(opts, func(o Option) bool { return o.forSale }) {
 		return registration(ctx)
 	}
 
@@ -80,19 +87,30 @@ func applyOptions(
 		info *ForSale
 		err  error
 	}
-	done := make(chan sale, 1) // buffered so an abandoned check can finish
+	sales := make(chan sale, 1) // buffered so an abandoned check can finish
 	go func() {
 		info, err := forSale(saleCtx)
-		done <- sale{info, err}
+		sales <- sale{info, err}
 	}()
 
 	result, err := registration(ctx)
 	if err != nil {
 		return nil, err
 	}
-	s := <-done
+	s := <-sales
 	result.ForSale, result.ForSaleErr = s.info, s.err
 	return result, nil
+}
+
+// applyProxy returns ctx with the proxy that opts ask for, the last one if there
+// are several. Call done when the lookup is finished.
+func applyProxy(ctx context.Context, opts []Option) (_ context.Context, done func(), err error) {
+	for _, o := range slices.Backward(opts) {
+		if o.proxy != nil {
+			return withProxy(ctx, *o.proxy)
+		}
+	}
+	return ctx, func() {}, nil
 }
 
 func lookup(

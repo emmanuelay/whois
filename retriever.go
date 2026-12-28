@@ -47,7 +47,14 @@ type queryFunc func(ctx context.Context, server, domain string) (string, error)
 //
 // Cancelling ctx aborts the lookup. Independently of ctx, each server gets at
 // most 10 seconds to connect and 10 to answer.
-func Retrieve(ctx context.Context, domain string) (string, error) {
+//
+// The only option that has an effect is WithProxy.
+func Retrieve(ctx context.Context, domain string, opts ...Option) (string, error) {
+	ctx, done, err := applyProxy(ctx, opts)
+	if err != nil {
+		return "", err
+	}
+	defer done()
 	return retrieve(ctx, domain, query)
 }
 
@@ -148,8 +155,9 @@ func query(ctx context.Context, server, domain string) (string, error) {
 // queryAddr sends one query line to addr and returns the reply. Errors are wrapped by
 // netError so callers can branch on cause via errors.Is.
 func queryAddr(ctx context.Context, addr, q string) (string, error) {
-	dialer := net.Dialer{Timeout: defaultTimeout}
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	dialCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
+	defer cancel()
+	conn, err := networkFrom(ctx).dial(dialCtx, addr)
 	if err != nil {
 		return "", netError(ctx, ErrDial, "dial "+addr, err)
 	}
