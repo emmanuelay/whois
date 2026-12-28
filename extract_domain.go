@@ -130,7 +130,7 @@ func extractDomain(ast *AST) *Domain {
 		case "updateddate":
 			value = changeLogDate(value)
 		}
-		if value == "" {
+		if value == "" || value == "null" && strings.HasSuffix(node.FieldName, "date") { // .lk
 			continue
 		}
 
