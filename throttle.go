@@ -67,7 +67,8 @@ var (
 	// ErrInvalidDomain — the input string is not a syntactically valid
 	// domain (empty, no dot, trailing dot, etc).
 	ErrInvalidDomain = errors.New("whois: invalid domain")
-	// ErrNoWhoisServer — IANA returned no referral for the TLD, so we
+	// ErrNoWhoisServer — no whois server is known for the suffix; usually
+	// because IANA returned no referral for the TLD, so we
 	// don't know who to ask. May be transient if IANA itself was
 	// throttling at the time of the lookup.
 	ErrNoWhoisServer = errors.New("whois: no whois server for tld")
@@ -129,6 +130,7 @@ var throttlePhrases = []string{
 	"limit reached",
 	"has been exceeded",
 	"exceeded your quota",
+	"exceed your limit", // .hk.com (sic)
 	"request per second",
 	"requests per second",
 	"excessive querying, grace period", // .be; its terms also mention excessive querying

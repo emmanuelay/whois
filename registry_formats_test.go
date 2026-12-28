@@ -85,6 +85,7 @@ func TestRegistryNotices(t *testing.T) {
 		{"You have exceeded your quota of queries.", StatusThrottled},
 		{"whois.example: only 1 request per second allowed, try again later", StatusThrottled},
 		{"The WHOIS query quota for 127.0.0.1 has been exceeded\nand will be replenished in 50 seconds.", StatusThrottled},
+		{"Available: Error-Retry-Later\nERROR: You have currently exceed your limit, try later", StatusThrottled},
 		{"% Error: 55000000002 Connection refused; access control limit reached.", StatusThrottled},
 		{"% Excessive querying, grace period of 2 seconds", StatusThrottled},
 		{"-1: Still in grace period, wait 10 seconds", StatusThrottled},
