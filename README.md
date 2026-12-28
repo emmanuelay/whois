@@ -137,7 +137,26 @@ On the same WHOIS text the two parsers extract nearly the same data. This is fro
 
 This package fills about 1% more fields, at about the same speed. Read the numbers with care: a populated field is not necessarily a correct one, this package's own classifier chose which responses count as records, and its parser was tuned against this sample.
 
-To run the comparison on your own domains, put one per line in `benchmarks/domains.txt`, then:
+A fairer test uses samples and expected results from two other projects, [weppos/whois-parser](https://github.com/weppos/whois-parser) and [flipbit/whois](https://github.com/flipbit/whois):
+
+| Correct results | This package | likexian |
+|---|---:|---:|
+| Registered domain recognised (weppos) | 303/346 (88%) | 305/346 (88%) |
+| Registered domain recognised (flipbit) | 110/133 (83%) | 115/133 (86%) |
+| Not found or available recognised (weppos) | 227/251 (90%) | 161/251 (64%) |
+| Not found or available recognised (flipbit) | 128/140 (91%) | 112/140 (80%) |
+| Throttling recognised (weppos) | 20/21 (95%) | 4/21 (19%) |
+| Throttling recognised (flipbit) | 20/21 (95%) | 4/21 (19%) |
+| Creation date (weppos) | 202/222 (91%) | 201/222 (91%) |
+| Expiration date (weppos) | 180/201 (90%) | 177/201 (88%) |
+| Name servers (weppos) | 211/235 (90%) | 198/235 (84%) |
+| Registrar name (weppos) | 99/123 (80%) | 99/123 (80%) |
+
+The two collections overlap, and many samples are of formats that registries have since replaced. Some failures seen here, throttling messages in particular, have been fixed in this package, which favours it.
+
+To repeat it, run `go run ./score` in `benchmarks`. The first run downloads the samples; they are not included in this repo because they contain contact details of real people. The command fails if a score drops below `score/baseline.json`. It also reports a quarter of the servers separately as held out: don't tune the parser on those.
+
+To run the first comparison on your own domains, put one per line in `benchmarks/domains.txt`, then:
 
 ```sh
 cd benchmarks

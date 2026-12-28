@@ -1,0 +1,82 @@
+{
+  "flipbit held-out: not found": {
+    "ok": 25,
+    "total": 32
+  },
+  "flipbit held-out: registered": {
+    "ok": 17,
+    "total": 18
+  },
+  "flipbit held-out: throttled": {
+    "ok": 6,
+    "total": 7
+  },
+  "flipbit: not found": {
+    "ok": 103,
+    "total": 108
+  },
+  "flipbit: registered": {
+    "ok": 93,
+    "total": 115
+  },
+  "flipbit: throttled": {
+    "ok": 14,
+    "total": 14
+  },
+  "weppos held-out: created date": {
+    "ok": 49,
+    "total": 57
+  },
+  "weppos held-out: expiration date": {
+    "ok": 42,
+    "total": 51
+  },
+  "weppos held-out: name servers": {
+    "ok": 50,
+    "total": 57
+  },
+  "weppos held-out: not found": {
+    "ok": 53,
+    "total": 68
+  },
+  "weppos held-out: registered": {
+    "ok": 77,
+    "total": 89
+  },
+  "weppos held-out: registrar": {
+    "ok": 30,
+    "total": 31
+  },
+  "weppos held-out: throttled": {
+    "ok": 4,
+    "total": 5
+  },
+  "weppos: created date": {
+    "ok": 153,
+    "total": 165
+  },
+  "weppos: expiration date": {
+    "ok": 138,
+    "total": 150
+  },
+  "weppos: name servers": {
+    "ok": 161,
+    "total": 178
+  },
+  "weppos: not found": {
+    "ok": 174,
+    "total": 183
+  },
+  "weppos: registered": {
+    "ok": 226,
+    "total": 257
+  },
+  "weppos: registrar": {
+    "ok": 69,
+    "total": 92
+  },
+  "weppos: throttled": {
+    "ok": 16,
+    "total": 16
+  }
+}
