@@ -16,7 +16,7 @@ const (
 	SectionTechnical      SectionType = "Technical"
 	SectionBilling        SectionType = "Billing"
 	SectionZone           SectionType = "Zone"
-	SectionContact       SectionType = "Contact"
+	SectionContact        SectionType = "Contact"
 )
 
 // FieldCategory is the high-level bucket assigned to each AST node by

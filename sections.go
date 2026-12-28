@@ -103,8 +103,8 @@ func (p *Parser) identifySections() {
 
 			// Collect handle references with priority (registrant > admin > tech > billing)
 			if lowerKey == "registrant" || lowerKey == "tech-c" || lowerKey == "admin-c" ||
-			   lowerKey == "billing-c" || lowerKey == "zone-c" || lowerKey == "holder-c" ||
-			   lowerKey == "owner-c" {
+				lowerKey == "billing-c" || lowerKey == "zone-c" || lowerKey == "holder-c" ||
+				lowerKey == "owner-c" {
 				// Only store if not already present, OR if new role has higher priority
 				if existingRole, exists := handles[node.Value]; exists {
 					if rolePriority(lowerKey) > rolePriority(existingRole) {

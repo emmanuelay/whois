@@ -140,6 +140,3 @@ func Extract(ast *AST) *WhoisInfo {
 
 	return info
 }
-
-
-

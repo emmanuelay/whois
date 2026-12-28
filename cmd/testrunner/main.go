@@ -22,11 +22,11 @@ type TestResult struct {
 }
 
 type Summary struct {
-	Total       int
-	Passed      int
-	Failed      int
-	ByTLD       map[string]*TLDStats
-	Failures    []TestResult
+	Total    int
+	Passed   int
+	Failed   int
+	ByTLD    map[string]*TLDStats
+	Failures []TestResult
 }
 
 type TLDStats struct {

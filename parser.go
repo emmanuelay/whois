@@ -7,7 +7,7 @@ import (
 // ASTNode represents a node in the abstract syntax tree.
 // FieldCategory, ContactType: see whois.go for the typed const sets.
 type ASTNode struct {
-	Type          string        // "KeyValue", "Comment", "Header", etc.
+	Type          string // "KeyValue", "Comment", "Header", etc.
 	Key           string
 	Value         string
 	Line          int
@@ -589,11 +589,11 @@ func (p *Parser) parseColonFormat() bool {
 		hasColon := false
 		if !p.isAtEnd() {
 			colonIdx := p.findTokenInLine(TOKEN_COLON)
-			if colonIdx != -1 && colonIdx < 10 {  // Colon appears early in line (field name)
+			if colonIdx != -1 && colonIdx < 10 { // Colon appears early in line (field name)
 				hasColon = true
 			}
 		}
-		p.current = saved  // Restore position
+		p.current = saved // Restore position
 
 		// Only treat as .edu format if there's NO colon (pure indented values)
 		if !hasColon {
@@ -846,24 +846,24 @@ func (p *Parser) parseTabFormat() bool {
 // parseRegistrarContinuationLines parses unkeyed lines after a "Registrar"
 // header for the various ad-hoc registrar block formats:
 //
-//   .ch (tab format):     name then street/phone/email lines (Phone, @, free)
-//   .nl (colon format):   name then 1-3 free-text address lines
-//   .pl (free-text block): name, street, then prefixed lines like "tel.+...",
-//                          "fax:+...", "e-mail:foo", "http://..." or bare
-//                          "+1...", "United States", etc.
+//	.ch (tab format):     name then street/phone/email lines (Phone, @, free)
+//	.nl (colon format):   name then 1-3 free-text address lines
+//	.pl (free-text block): name, street, then prefixed lines like "tel.+...",
+//	                       "fax:+...", "e-mail:foo", "http://..." or bare
+//	                       "+1...", "United States", etc.
 //
 // Classification rules (run per line, in order):
-//   1. Stop at section-break, tab/colon-separated field, or known field-name lines
-//   2. tel./tel:/phone /+digit  → Phone
-//   3. fax./fax:                 → Fax
-//   4. e-mail:/email:/contains @ → Email
-//   5. http://, https://         → ReferralURL
-//   6. matches a known country   → Country
-//   7. otherwise — append to a Street accumulator until the FIRST classified
-//      line is hit, then stop accepting street additions. This makes .ch
-//      multi-line addresses ("2150 S Bonito Way, Suite 150" + "US-ID 83642
-//      Meridian") concatenate correctly while .pl street accumulation stops
-//      as soon as a "tel." or bare phone line interrupts it.
+//  1. Stop at section-break, tab/colon-separated field, or known field-name lines
+//  2. tel./tel:/phone /+digit  → Phone
+//  3. fax./fax:                 → Fax
+//  4. e-mail:/email:/contains @ → Email
+//  5. http://, https://         → ReferralURL
+//  6. matches a known country   → Country
+//  7. otherwise — append to a Street accumulator until the FIRST classified
+//     line is hit, then stop accepting street additions. This makes .ch
+//     multi-line addresses ("2150 S Bonito Way, Suite 150" + "US-ID 83642
+//     Meridian") concatenate correctly while .pl street accumulation stops
+//     as soon as a "tel." or bare phone line interrupts it.
 func (p *Parser) parseRegistrarContinuationLines() {
 	streetParts := []string{}
 	streetClosed := false // becomes true after we see the first classified field
@@ -1355,7 +1355,7 @@ func parseEduStyleContinuationValuePositional(headerKey, value string, lineNumbe
 
 	// For Administrative, Technical, Billing sections
 	if strings.Contains(lowerHeader, "administrative") || strings.Contains(lowerHeader, "technical") ||
-	   strings.Contains(lowerHeader, "billing") || lowerHeader == "contact" {
+		strings.Contains(lowerHeader, "billing") || lowerHeader == "contact" {
 		if lineNumber == 1 {
 			return headerKey + " Name"
 		}
@@ -1380,9 +1380,9 @@ func isMultiLineHeader(key string) bool {
 		"name server",
 		"nameservers",
 		"name servers information", // .hk format
-		"name server information", // .bg format
-		"domain servers", // .tr format
-		"domain nameservers", // .nl format
+		"name server information",  // .bg format
+		"domain servers",           // .tr format
+		"domain nameservers",       // .nl format
 		"domain servers in listed order",
 		"postal address", // .jp format
 		"domain status",  // .kz format (multi-line status block; cleared on blank line)
@@ -1481,4 +1481,3 @@ func shouldSkipLegalText(text string) bool {
 
 	return false
 }
-

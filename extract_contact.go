@@ -224,7 +224,6 @@ func mergeContactData(dest, src *Contact, preserveOrg bool) {
 	}
 }
 
-
 // extractContact extracts contact information for a specific contact type
 func extractContact(ast *AST, contactType SectionType) *Contact {
 	// First try to find a section with this type. If the typed section
@@ -443,4 +442,3 @@ func extractContactFromSection(section Section) *Contact {
 
 	return contact
 }
-

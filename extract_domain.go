@@ -216,11 +216,11 @@ func extractDomain(ast *AST) *Domain {
 			// Check for true values
 			// For .wf/.fr format, if dsl-id field is present, DNSSEC is enabled
 			domain.DNSSec = lower == "signed" ||
-			                lower == "yes" ||
-			                lower == "signeddelegation" ||
-			                lower == "signed delegation" || // .dk format
-			                (strings.Contains(lower, "signed") && !strings.Contains(lower, "unsigned")) ||
-			                lowerKey == "dsl-id" || strings.Contains(lowerKey, "dsl-id")
+				lower == "yes" ||
+				lower == "signeddelegation" ||
+				lower == "signed delegation" || // .dk format
+				(strings.Contains(lower, "signed") && !strings.Contains(lower, "unsigned")) ||
+				lowerKey == "dsl-id" || strings.Contains(lowerKey, "dsl-id")
 
 		case "createddate":
 			fp := fmt.Sprintf("%d|%s|%s|%s", node.Line, node.FieldName, node.Key, node.Value)

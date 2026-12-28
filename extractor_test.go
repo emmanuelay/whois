@@ -23,20 +23,20 @@ const knownFailingBaseline = 5
 // silently regress new files into the skip list.
 //
 // To work on one of these, comment it out here and run:
-//   go test -run TestExtractorWithTestData/<name> -v
+//
+//	go test -run TestExtractorWithTestData/<name> -v
 var knownFailing = map[string]string{
 	// Each value is a one-line reason / TODO. Roughly grouped:
 
 	// (IDNA fixtures fixed via golang.org/x/net/idna in extract_domain.go)
 
 	// Format-specific positional/continuation parsers needed
-	"it_git.it":             "needs .it indented-section parser (Registrant\\n  Field:)",
-	"it_google.it":          "needs .it indented-section parser (Registrant\\n  Field:)",
+	"it_git.it":    "needs .it indented-section parser (Registrant\\n  Field:)",
+	"it_google.it": "needs .it indented-section parser (Registrant\\n  Field:)",
 	// (.mo fixtures removed: registry simplified to a 4-line minimal response,
 	// the IRTLD-Block multi-admin format no longer exists at .mo. Verified by
 	// live re-fetch in 2026.)
-	
-	
+
 	// (.pl fixtures fixed: parseRegistrarContinuationLines extended to handle
 	// .pl's bare-phone, "tel.+", "fax:+", "e-mail:" inline labels and
 	// http:// URL detection. Country recognised via looksLikeCountryName.)
@@ -47,14 +47,14 @@ var knownFailing = map[string]string{
 	// Contact-section status leaks into Domain.Status
 
 	// Single-format edge cases
-	"hk_ibm.hk":             ".hk multi-line Address continuation + Family name '.' filter + inline Email/Hotline parse",
-	"gg_google.gg":          ".gg next-line value format + 'X Prohibited by Y' first-word status + 'Relevant dates' parser",
+	"hk_ibm.hk":    ".hk multi-line Address continuation + Family name '.' filter + inline Email/Hotline parse",
+	"gg_google.gg": ".gg next-line value format + 'X Prohibited by Y' first-word status + 'Relevant dates' parser",
 
 	// Extractor over-population (parser produces fields the fixture intentionally omits)
 	// (.cx fixed: explicit "fax:" key now overrides the auto-promoted phone)
 	// (.eu fixtures fixed: soft placeholder "Visit www.eurid.eu for webbased
 	// WHOIS." now filtered out of street fields via isSoftPlaceholder.)
-	"rs_google.rs":          "fixture has literal 'id: \"-\"' (untestable quirk)",
+	"rs_google.rs": "fixture has literal 'id: \"-\"' (untestable quirk)",
 	// (.tw fixtures recovered after dropping the *DateInTime fields — the
 	// fixtures had wrong UTC math but now there's no time field to compare.)
 }
@@ -156,4 +156,3 @@ func TestExtractorWithTestData(t *testing.T) {
 		t.Logf("🎉 All tests passed!")
 	}
 }
-

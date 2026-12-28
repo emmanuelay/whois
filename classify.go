@@ -182,7 +182,7 @@ func classifyField(key string, value string) (category FieldCategory, fieldName 
 		{"technical ", RoleTech},
 		{"registrant ", RoleRegistrant},
 		{"admin ", RoleAdmin},
-		{"ac ", RoleAdmin},                      // .kr format ("AC E-Mail", "AC Phone Number")
+		{"ac ", RoleAdmin}, // .kr format ("AC E-Mail", "AC Phone Number")
 		{"tech ", RoleTech},
 		{"billing ", RoleBilling},
 	}
