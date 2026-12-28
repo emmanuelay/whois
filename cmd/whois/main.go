@@ -6,6 +6,7 @@
 //	whois example.com
 //	whois -raw example.com      # also print the raw response on stderr
 //	whois -rdap example.com     # skip WHOIS and use RDAP only
+//	whois -for-sale example.com # also check DNS for a for-sale marker
 package main
 
 import (
@@ -21,8 +22,9 @@ import (
 func main() {
 	raw := flag.Bool("raw", false, "also print the raw response on stderr")
 	rdap := flag.Bool("rdap", false, "skip WHOIS and use RDAP only")
+	forSale := flag.Bool("for-sale", false, "also check DNS for a for-sale marker (RFC 10023)")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: %s [-raw] [-rdap] <domain>\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "Usage: %s [-raw] [-rdap] [-for-sale] <domain>\n", os.Args[0])
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -37,7 +39,8 @@ func main() {
 	if *rdap {
 		lookup = whois.LookupRDAP
 	}
-	result, err := lookup(context.Background(), domain)
+	ctx := context.Background()
+	result, err := lookup(ctx, domain)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
 		os.Exit(1)
@@ -48,7 +51,17 @@ func main() {
 		}
 	}
 
-	out, err := json.MarshalIndent(result.Info, "", "  ")
+	output := struct {
+		*whois.WhoisInfo
+		ForSale *whois.ForSale `json:"for_sale,omitempty"`
+	}{WhoisInfo: result.Info}
+	if *forSale {
+		// The registration data is still worth printing if this fails.
+		if output.ForSale, err = whois.LookupForSale(ctx, domain); err != nil {
+			fmt.Fprintf(os.Stderr, "whois: for-sale check: %v\n", err)
+		}
+	}
+	out, err := json.MarshalIndent(output, "", "  ")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "whois: encode json: %v\n", err)
 		os.Exit(1)

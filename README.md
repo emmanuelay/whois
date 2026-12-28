@@ -20,6 +20,7 @@ go install github.com/emmanuelay/whois/cmd/whois@latest
 whois example.com
 whois -raw example.com    # also print the raw response on stderr
 whois -rdap example.com   # skip WHOIS and use RDAP only
+whois -for-sale example.nl  # also check DNS for a for-sale marker
 ```
 
 Output is JSON containing `domain`, `registrar`, `registrant`, `administrative`, `technical`, and `billing` sections (fields populated where available).
@@ -58,6 +59,14 @@ Lower-level entry points:
 - `Retrieve(ctx, domain)` — raw WHOIS text only, no RDAP fallback. Parse it with `NewLexer(resp).ParseToWhoisInfo()`.
 
 RDAP values the server marks as redacted are left blank; WHOIS placeholders are kept as sent.
+
+### Domains for sale
+
+`LookupForSale(ctx, domain)` checks DNS for the `_for-sale` marker ([RFC 10023](https://www.rfc-editor.org/info/rfc10023)) that holders can publish on a registered domain. It returns `nil` if there is none, otherwise any asking prices, URIs, texts and codes. `ParseForSale(records)` does the same for TXT records you fetched yourself.
+
+This content is written by the domain holder: escape it before display, never open a URI without asking the user, and treat prices as indicative.
+
+### Result fields
 
 `WhoisInfo` exposes:
 
