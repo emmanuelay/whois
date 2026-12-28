@@ -136,11 +136,12 @@ The parser groups WHOIS responses into 14 format families (ICANN-EPP, RIPE-RPSL,
 | `context.Context` | Yes | No, but a configurable timeout |
 | For-sale marker (RFC 10023) | Yes | No |
 | IP address and ASN lookups | No | Yes |
-| Custom WHOIS server, proxy or dialer | No | Yes |
+| Proxy | SOCKS5, HTTP and HTTPS, by URL | Through a custom dialer |
+| Custom WHOIS server or dialer | No | Yes |
 | Dates | Source string, and `time.Time` through methods | Source string and parsed `time.Time` |
 | Premium and brand-blocked names | Not distinguished | Separate errors |
 
-**Choose likexian** if you need IP or ASN lookups, a proxy, or a long track record. **Choose this package** if you need RDAP, cancellation, or one call that picks the protocol.
+**Choose likexian** if you need IP or ASN lookups, a custom WHOIS server, or a long track record. **Choose this package** if you need RDAP, cancellation, or one call that picks the protocol.
 
 ### WHOIS parsing
 
