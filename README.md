@@ -22,6 +22,7 @@ whois -raw example.com    # also print the raw response on stderr
 whois -rdap example.com   # skip WHOIS and use RDAP only
 whois -for-sale example.nl  # also check DNS for a for-sale marker
 whois -proxy socks5://127.0.0.1:1080 example.com
+whois -server whois.nic.io example.io   # ask this WHOIS server only
 ```
 
 Output is JSON containing `domain`, `registrar`, `registrant`, `administrative`, `technical`, and `billing` sections (fields populated where available).
@@ -67,11 +68,20 @@ It takes `socks5://`, `socks5h://`, `http://` and `https://` URLs, and the proxy
 
 Without this option, RDAP follows `HTTPS_PROXY` and WHOIS connects directly.
 
+To choose the WHOIS server yourself, pass `WithServer` to `Lookup` or `Retrieve`. The port defaults to 43:
+
+```go
+result, err := whois.Lookup(ctx, "example.com", whois.WithServer("whois.example.net:4343"))
+```
+
+Only that server is asked: there is no RDAP, and referrals are not followed.
+
 Lower-level entry points:
 
 - `LookupRDAP(ctx, domain)` — RDAP only. Merges the registry's record with the registrar's, when linked.
 - `ParseRDAP(body)` — parse an RDAP domain response you already have.
 - `Retrieve(ctx, domain)` — raw WHOIS text only, no RDAP fallback. Parse it with `NewLexer(resp).ParseToWhoisInfo()`.
+- `Query(ctx, server, query)` — send any text to a WHOIS server and get its reply, both unchanged. This is for servers with their own syntax, such as `whois.Query(ctx, "whois.radb.net", "-i origin AS15169")`.
 
 RDAP values the server marks as redacted are left blank; WHOIS placeholders are kept as sent.
 
@@ -139,12 +149,13 @@ The parser groups WHOIS responses into 14 format families (ICANN-EPP, RIPE-RPSL,
 | For-sale marker (RFC 10023) | Yes | No |
 | IP address and ASN lookups | No | Yes |
 | Proxy | SOCKS5, HTTP and HTTPS, by URL | Through a custom dialer |
-| Custom WHOIS server or dialer | No | Yes |
+| Custom WHOIS server | Yes, `WithServer` | Yes |
+| Custom dialer | No | Yes |
 | Dates | Source string, and `time.Time` through methods | Source string and parsed `time.Time` |
 | Reserved and brand-blocked names | One error, `ErrReserved` | Separate errors |
 | Premium names | Not distinguished | Separate error |
 
-**Choose likexian** if you need IP or ASN lookups, a custom WHOIS server, or a long track record. **Choose this package** if you need RDAP, cancellation, or one call that picks the protocol.
+**Choose likexian** if you need IP or ASN lookups, a custom dialer, or a long track record. **Choose this package** if you need RDAP, cancellation, or one call that picks the protocol.
 
 ### WHOIS parsing
 

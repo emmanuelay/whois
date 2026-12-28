@@ -20,6 +20,12 @@ func TestParseReferral(t *testing.T) {
 		{"registrar", "Registrar WHOIS Server: whois.markmonitor.com\n", "whois.markmonitor.com"},
 		{"none", "no referral here\n", ""},
 		{"case-insensitive", "REFER: whois.example.net\n", "whois.example.net"},
+		{"url", "Registrar WHOIS Server: http://whois.example.net\r\n", "whois.example.net"},
+		{"trailing slash", "Registrar WHOIS Server: whois.example.net/\n", "whois.example.net"},
+		{"url with a trailing slash", "whois: HTTPS://whois.example.net/\n", "whois.example.net"},
+		{"web page", "whois: https://example.net/whois\n", ""},
+		{"web page without scheme", "Registrar WHOIS Server: www.example.net/domains/whois\n", ""},
+		{"not a server", "Whois Server: not defined\n", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

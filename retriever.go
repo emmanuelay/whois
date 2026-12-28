@@ -48,13 +48,16 @@ type queryFunc func(ctx context.Context, server, domain string) (string, error)
 // Cancelling ctx aborts the lookup. Independently of ctx, each server gets at
 // most 10 seconds to connect and 10 to answer.
 //
-// The only option that has an effect is WithProxy.
+// WithForSale has no effect.
 func Retrieve(ctx context.Context, domain string, opts ...Option) (string, error) {
 	ctx, done, err := applyProxy(ctx, opts)
 	if err != nil {
 		return "", err
 	}
 	defer done()
+	if o, ok := serverOption(opts); ok {
+		return retrieveFrom(ctx, *o.server, domain)
+	}
 	return retrieve(ctx, domain, query)
 }
 
@@ -103,7 +106,24 @@ func retrieve(ctx context.Context, domain string, query queryFunc) (string, erro
 		server = refer
 	}
 
-	// Body-based classification — convert in-band signals into errors.
+	return checkResponse(resp)
+}
+
+// retrieveFrom asks only the given server, and follows no referrals.
+func retrieveFrom(ctx context.Context, server, domain string) (string, error) {
+	domain, _, err := normalizeDomain(domain)
+	if err != nil {
+		return "", err
+	}
+	resp, err := query(ctx, server, domain)
+	if err != nil {
+		return "", err
+	}
+	return checkResponse(resp)
+}
+
+// checkResponse converts signals in the body, such as "not found", into errors.
+func checkResponse(resp string) (string, error) {
 	if resp == "" {
 		return "", ErrEmptyResponse
 	}
@@ -144,12 +164,16 @@ func findWhoisServer(ctx context.Context, domain, tld string, query queryFunc) (
 	return server, ianaResp, nil
 }
 
-// query sends domain to the whois server and returns the full response body.
+// query sends domain to the whois server, given as host[:port], and returns the full response body.
 func query(ctx context.Context, server, domain string) (string, error) {
-	if format, ok := queryFormats[strings.ToLower(server)]; ok {
+	host, port, err := splitServer(server)
+	if err != nil {
+		return "", err
+	}
+	if format, ok := queryFormats[strings.ToLower(host)]; ok {
 		domain = fmt.Sprintf(format, domain)
 	}
-	return queryAddr(ctx, net.JoinHostPort(server, whoisPort), domain)
+	return queryAddr(ctx, net.JoinHostPort(host, port), domain)
 }
 
 // queryAddr sends one query line to addr and returns the reply. Errors are wrapped by
@@ -216,7 +240,7 @@ func parseReferral(resp string) string {
 		lower := strings.ToLower(line)
 		for _, prefix := range []string{"refer:", "whois:", "registrar whois server:", "whois server:"} {
 			if strings.HasPrefix(lower, prefix) {
-				return strings.TrimSpace(line[len(prefix):])
+				return cleanReferral(line[len(prefix):])
 			}
 		}
 	}
