@@ -86,6 +86,18 @@ This content is written by the domain holder: escape it before display, never op
 
 Date fields are stored as the source string. RDAP dates are RFC 3339, but WHOIS registrars emit a wide variety of formats; consumers needing `time.Time` should parse the string themselves.
 
+## How WHOIS text is parsed
+
+WHOIS has no standard format: every registry lays out its text differently. Instead of matching lines with regular expressions, this package treats a response like source code and runs it through a lexer and parser:
+
+1. **Lexer** (`lexer.go`) turns the text into tokens: text, colons, brackets, tabs, comments, newlines and section breaks.
+2. **Parser** (`parser.go`) builds a tree of key/value nodes from the tokens, handling `key: value`, `[key] value`, tab-separated and multi-line layouts.
+3. **Classification** (`classify.go`, `field_maps.go`) works out what each key means, such as an expiration date or a technical contact's phone.
+4. **Sections** (`sections.go`) groups nodes into the domain, registrar and contact blocks.
+5. **Extraction** (`extractor.go`) fills in `WhoisInfo`.
+
+The parser is driven by the layout of the text and does not need to know the TLD, so a registry with a familiar layout usually works without new code. Registry quirks still need special cases, mostly in the later steps. RDAP responses are JSON and skip all of this.
+
 ## Format coverage
 
 The parser groups WHOIS responses into 14 format families (ICANN-EPP, RIPE-RPSL, JPRS-Bracketed, NIC.AT, IRTLD-Block, CoCCA-EPP, NeuStar, Dotted-Key, EURid, HKIRC, Minimal, ChinaNet-CNNIC, RNIDS, TKIS) covering 80+ TLDs. See [FORMATS.md](FORMATS.md) for the full taxonomy and current edge cases.
@@ -97,6 +109,7 @@ The parser groups WHOIS responses into 14 format families (ICANN-EPP, RIPE-RPSL,
 | | This package | likexian (whois 1.15.7, whois-parser 1.24.21) |
 |---|---|---|
 | Packages | One for lookup and parsing | Separate client and parser |
+| WHOIS parsing | Lexer and parser, driven by the layout | Per-registry rewriting, then line splitting on `:` |
 | RDAP | Yes, preferred, with WHOIS fallback | No |
 | TLDs without a WHOIS server (`.info`, `.mobi`, ...) | Through RDAP | Not supported |
 | `context.Context` | Yes | No, but a configurable timeout |
